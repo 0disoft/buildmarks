@@ -131,7 +131,7 @@ function maintenance(days: number, ordered: { snapshot: ObservationSnapshot; tim
     for (const record of snapshot.delivery?.repositories ?? []) {
       const id = record.repositoryId;
       const conclusion = record.ci?.latestConclusion;
-      if (conclusion && Date.parse(record.observedAt) >= cutoff) {
+      if (conclusion && Date.parse(record.observedTimes?.ci ?? record.observedAt) >= cutoff) {
         if (lastRuns.has(id)) compared.add(id);
         if (lastRuns.get(id) === "failure" && conclusion === "success") recovered.add(id);
         lastRuns.set(id, conclusion);

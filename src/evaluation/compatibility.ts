@@ -5,7 +5,7 @@ import type { EvaluationReport } from "./report.js";
 
 const supported = new Map([
   ["1.6.0", 6], ["1.7.0", 7], ["1.8.0", 8], ["1.9.0", 9],
-  ["1.10.0", 10], ["1.11.0", 11], ["1.12.0", 12]
+  ["1.10.0", 10], ["1.11.0", 11], ["1.12.0", 12], ["1.13.0", 13]
 ]);
 
 export function replayCompatibility(report: EvaluationReport, engine: string) {
@@ -16,7 +16,7 @@ export function replayCompatibility(report: EvaluationReport, engine: string) {
   if (!minor) return "integrity-only";
   if (report.methodologyVersion !== "3.0.0" || (minor < 11 && report.delivery) ||
       (minor < 12 && report.delivery?.repositories.some(item => item.activity !== undefined)) ||
-      report.delivery?.repositories.some(item => item.measurements !== undefined)) return "incompatible";
+      (minor < 13 && report.delivery?.repositories.some(item => item.measurements !== undefined))) return "incompatible";
   return minor;
 }
 

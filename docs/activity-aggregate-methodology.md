@@ -12,6 +12,6 @@ Issue first-response time is the median in minutes among answered issues. An ope
 
 ## Limits and history
 
-Deep mode uses the existing separate detail budget, up to 20 requests per repository before retries. It shares the five-minute delivery cache and revision checks. Incomplete observations are retried on the next refresh. Budget exhaustion leaves basic results available.
+Deep mode uses the existing separate detail budget, up to 20 requests per repository before retries. Lists are cached for 30 minutes. Response timestamps can be reused for an hour when item identity and update metadata match. The local cache contains item numbers and hashed account identifiers, so keep it private. Incomplete observations are retried on the next refresh. Budget exhaustion leaves basic results available.
 
 History uses the latest snapshot date as the end of rolling 7-day and 30-day windows. Resolved and regressed checks require complete intervals within the window. CI recoveries count distinct repositories observed moving from failure to success. Stable publications are deduplicated by repository and publication timestamp. Release observations are sampled. Long-unanswered counts use the latest checked sample in both windows. Missing counts appear as dashes. These summaries need no server.

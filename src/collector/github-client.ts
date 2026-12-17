@@ -1,4 +1,4 @@
-import { collectDelivery, deliveryOptions, type CollectionLevel, type DeliveryRecord } from "./delivery.js";
+import { collectDelivery, deliveryOptions, type CollectionLevel, selection, type DetailCache } from "./delivery.js";
 import { githubRequestPolicy } from "./request-policy.js";
 import { RepositoryRequestScope } from "./request-scope.js";
 import { collectTreePathSignals, summarizeCodebaseShape, type GitHubTreeEntry } from "./repository-tree-signals.js";
@@ -47,6 +47,7 @@ export type GitHubCollectorFetch = (url: string, init: RequestInit) => Promise<R
 export interface CollectPublicGitHubProfileOptions {
   collectionLevel?: CollectionLevel;
   maxDetailRequests?: number;
+  include?: string;
   policy?: GitHubCollectorPolicy;
   token?: string;
   fetcher?: GitHubCollectorFetch;
@@ -106,7 +107,7 @@ export interface DetailPlan {
 export async function collectPublicWithPlan(
   username: string, options: CollectPublicGitHubProfileOptions,
   plan?: (repository: GitHubRepositoryResponse) => DetailPlan,
-  cachedDelivery?: (id: string) => DeliveryRecord | undefined
+  cacheFor?: (id: string) => DetailCache
 ): Promise<CollectedGitHubProfile> {
   const context = prepareGitHubCollection(username, options, "public-only");
   const { client, policy, now } = context;
@@ -123,17 +124,11 @@ export async function collectPublicWithPlan(
     if (level !== "basic") {
       const branches = new Map(activeRepositories.map(repo => [repo.githubId, repo.default_branch]));
       client.startDetails(budget);
-      const records: DeliveryRecord[] = [];
-      let cacheHits = 0;
-      for (const repo of result.repositories) {
-        if (!repo.githubId || repo.visibility === "private") continue;
-        const cached = cachedDelivery?.(repo.githubId);
-        if (cached) cacheHits++;
-        records.push(cached ?? await collectDelivery(repo, branches.get(repo.githubId)!, now, level,
-          path => client.fetchJson(path), path => client.fetchText(path, { accept: githubRawAccept })));
-        throwIfCancelled(options.signal);
-      }
-      result.delivery = { level, budget, requests: client.requestsUsed, cacheHits, repositories: records };
+      const detail = await collectDelivery(result.repositories, branches, now, level,
+        path => client.fetchJson(path), path => client.fetchText(path, { accept: githubRawAccept }),
+        cacheFor ?? (() => ({})), options.include, options.signal);
+      throwIfCancelled(options.signal);
+      result.delivery = { level, budget, requests: client.requestsUsed, ...detail };
     }
     return result;
   } finally { client.dispose(); }
@@ -145,6 +140,10 @@ function prepareGitHubCollection(
   const signal = options.signal;
   throwIfCancelled(signal);
   const detail = deliveryOptions(options.collectionLevel, options.maxDetailRequests);
+  const included = selection(options.include);
+  if (included && (detail.level === "basic" || (detail.level !== "deep" && included.some(key => key === "activity" || key === "pulls")))) {
+    throw new Error("Requested sections require a higher collection level");
+  }
   if (mode === "private-local" && detail.level !== "basic") throw new Error("Detailed collection is public only");
   const now = resolveEvaluationTime(options.now);
   const normalizedUsername = normalizeRequiredGitHubUsername(username);

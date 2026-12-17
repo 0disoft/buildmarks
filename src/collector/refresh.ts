@@ -1,3 +1,4 @@
+import { type DetailCache, sections, selection, reusable, deliveryOptions } from "./delivery.js";
 import { collectPublicWithPlan, type CollectPublicGitHubProfileOptions, type DetailPlan,
   type FileSummary, type GitHubRepositoryResponse } from "./github-client.js";
 import { defaultGitHubCollectorPolicy } from "./policy.js";
@@ -14,8 +15,7 @@ import { dateAtLeastDaysOld, dateWithinDays, type CriterionReuse } from "../scor
 import { throwIfCancelled } from "../shared/cancellation.js";
 
 interface Entry {
-  delivery?: import("./delivery.js").DeliveryRecord;
-  level?: "standard" | "deep";
+  details?: DetailCache;
   filesKey: string;
   releaseKey: string;
   filesAt: number;
@@ -77,6 +77,77 @@ function observationValues(repo: RepositorySnapshot) {
   return values;
 }
 
+function collectionScope(username: string, collector: CollectPublicGitHubProfileOptions) {
+  const policy = collector.policy ?? defaultGitHubCollectorPolicy;
+  return digest({ collectionFormat: 1, account: username.trim().toLowerCase(),
+    authenticated: !!collector.token?.trim(), policy,
+    maxTreeEntries: collector.maxTreeEntries, maxResponseBytes: collector.maxResponseBytes });
+}
+
+export function planRefresh(options: RefreshOptions) {
+  const { username, cache, forceRefresh } = options;
+  const policy = options.policy ?? defaultGitHubCollectorPolicy;
+  const { level, budget } = deliveryOptions(options.collectionLevel, options.maxDetailRequests);
+  const now = resolveEvaluationTime(options.now).getTime();
+  const saved = forceRefresh ? undefined : readCache(cache, collectionScope(username, options), now);
+  const entries = Object.values(saved?.entries ?? {});
+  const count = saved ? entries.length : policy.limits.maxRepositoriesScannedPerProfile;
+  const included = selection(options.include) ?? sections.filter(key => level === "deep" ||
+    level === "standard" && key !== "activity" && key !== "pulls");
+  const size = level === "deep" ? 100 : 20;
+  let baseRequests = Math.max(1, Math.ceil(count / 100)) + Number(!!options.token);
+  let reused = 0;
+  let missing = 0;
+  let remaining = budget;
+  let requested = 0;
+  for (let i = 0; i < count; i++) {
+    const entry = entries[i];
+    if (!entry || !fresh(entry.filesAt, now, policy.cache.repositoryFileSignalsTtlSeconds)) baseRequests += 3;
+    if (!entry?.releases || !fresh(entry.releasesAt, now, policy.cache.profileReportTtlSeconds)) baseRequests += 2;
+  }
+  const coverage = Array.from({ length: count }, () => 0);
+  const costs = [];
+  const reserved = new Set<number>();
+  for (const key of included) {
+    let hits = 0;
+    let attempts = 0;
+    for (let i = 0; i < count; i++) {
+      const entry = entries[i];
+      if (key === "changelog" && entry && !entry.summary.files.hasChangelog) continue;
+      if (entry?.details && reusable(entry.details, key, now, size)) {
+        hits++;
+        coverage[i]!++;
+        continue;
+      }
+      const cost = key === "activity" ? 16 : 1;
+      if (key === "activity") {
+        if (remaining > 0) {
+          reserved.add(i);
+          remaining--;
+          coverage[i]!++;
+        } else missing++;
+        attempts += cost;
+        continue;
+      }
+      attempts += cost;
+      if (remaining > 0) coverage[i]!++;
+      else missing++;
+      remaining = Math.max(0, remaining - cost);
+    }
+    requested += attempts;
+    reused += hits;
+    costs.push({ key, hits, maxRequests: attempts });
+    if (key === "pulls" || key === "activity" && !included.includes("pulls")) {
+      remaining = Math.max(0, remaining - reserved.size * 15);
+    }
+  }
+  return { level, budget, repositories: count, basis: saved ? "cached sample" : "scan limit",
+    baseRequests, baseBudget: policy.limits.maxApiRequestsPerProfile, costs, reusedSections: reused,
+    detailRequests: Math.min(requested, budget), maxUncachedRequests: requested, skippedSections: missing,
+    repositoriesWithDetail: coverage.filter(value => value > 0).length,
+    recommendation: requested <= budget ? level : budget >= 2 * count ? "ci,releases" : budget ? "ci" : "basic" };
+}
+
 export async function refreshGitHub(options: RefreshOptions) {
   const { username, cache, forceRefresh, projectPolicies, evaluationPolicy = defaultPolicy, ...collector } = options;
   const policy = collector.policy ?? defaultGitHubCollectorPolicy;
@@ -86,13 +157,12 @@ export async function refreshGitHub(options: RefreshOptions) {
   compilePolicy(evaluationPolicy);
   const now = resolveEvaluationTime(collector.now);
   const time = now.getTime();
-  const scope = digest({ collectionFormat: 1, account: username.trim().toLowerCase(),
-    authenticated: !!collector.token?.trim(), policy,
-    maxTreeEntries: collector.maxTreeEntries, maxResponseBytes: collector.maxResponseBytes });
+  const scope = collectionScope(username, collector);
   const prior = forceRefresh ? undefined : readCache(cache, scope, time);
   // Project policies only consume completed checks and never affect shared assessment inputs.
   const evaluationScope = digest({ version: buildmarksVersion, evaluationPolicy });
   const next: CacheData = { scope, evaluationScope, evaluatedAt: time, entries: {} };
+  const details = new Map<string, DetailCache>();
   const plans = new Map<string, DetailPlan & ReturnType<typeof keys>>();
   const stats = { requests: 0, fileHits: 0, releaseHits: 0, reusedCriteria: 0, totalCriteria: 0, reusedDimensions: 0 };
   const fetcher = collector.fetcher ?? globalThis.fetch?.bind(globalThis);
@@ -110,6 +180,15 @@ export async function refreshGitHub(options: RefreshOptions) {
     const id = repository.githubId;
     const old = prior?.entries[id];
     const revision = keys(repository);
+    const cache = old?.filesKey === revision.filesKey ? old.details ?? {} : {};
+    if (old?.releaseKey !== revision.releaseKey) {
+      delete cache.releases;
+      delete cache.pulls;
+      delete cache.activity;
+      delete cache.list;
+      delete cache.responses;
+    }
+    details.set(id, cache);
     const files = old && old.filesKey === revision.filesKey &&
       fresh(old.filesAt, time, policy.cache.repositoryFileSignalsTtlSeconds) ? old.summary : undefined;
     const releases = old && old.releaseKey === revision.releaseKey &&
@@ -119,14 +198,7 @@ export async function refreshGitHub(options: RefreshOptions) {
       ...(files ? { files } : {}), ...(releases ? { releases } : {}) };
     plans.set(id, plan);
     return plan;
-  }, id => {
-    const priorEntry = prior?.entries[id];
-    const plan = plans.get(id);
-    const delivery = priorEntry?.delivery;
-    if (delivery && (options.collectionLevel !== "deep" || delivery.activity) && !delivery.unavailable.length && priorEntry.level === options.collectionLevel &&
-        plan?.files && plan.releases && fresh(Date.parse(delivery.observedAt), time, 300)) return delivery;
-    return undefined;
-  });
+  }, id => details.get(id)!);
   throwIfCancelled(collector.signal);
   const snapshot = snapshotFromCollected(collected);
   const reuse = new Map<string, CriterionReuse>();
@@ -175,14 +247,9 @@ export async function refreshGitHub(options: RefreshOptions) {
   const report = evaluateWithReuse(snapshot, { policy: evaluationPolicy,
     ...(projectPolicies !== undefined ? { projectPolicies } : {}),
     maxRepositories: policy.limits.maxRepositoriesScoredPerProfile }, reuse, sameMembers ? prior.areas : undefined);
-  if (collected.delivery) {
-    for (const record of collected.delivery.repositories) {
-      const entry = next.entries[record.repositoryId.slice(7)];
-      if (entry) {
-        entry.delivery = record;
-        entry.level = collected.delivery.level;
-      }
-    }
+  for (const [id, cache] of details) {
+    const entry = next.entries[id];
+    if (entry && Object.keys(cache).length) entry.details = cache;
   }
   next.areas = report.profile.dimensions;
   for (const repo of report.evaluations) {

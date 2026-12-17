@@ -1,3 +1,4 @@
+import { planRefresh } from "../src/collector/refresh";
 import { analyzeHistory, renderHistoryHtml, updateHistory } from "../src/index";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -298,7 +299,7 @@ test("optional delivery filters runs, separates releases and reuses only recent 
   const warm = await refreshGitHub({ ...settings, cache: deep.cache });
   expect(warm.report.delivery).toMatchObject({ requests: 0, cacheHits: 1 });
   const expired = await refreshGitHub({ ...settings, cache: warm.cache, now: at(1) });
-  expect(expired.report.delivery!.requests).toBe(5);
+  expect(expired.report.delivery!.requests).toBe(3);
 });
 
 test("optional failures and exhausted detail budgets preserve basic reports", async () => {
@@ -374,12 +375,12 @@ test("deep public activity measures external responses, filters automation and r
   expect(history.maintenance![0]).toMatchObject({ ciRecovered: 1, stableReleases: 1, longUnanswered: 1, checkedIssues: 3 });
   expect(renderHistoryHtml(history)).toContain("Last 30 days");
   expect(updateHistory(snapshots, defaultPolicy, updateHistory([initial.snapshot]).cache).report).toEqual(history);
-  const limited = await refreshGitHub({ ...settings, maxDetailRequests: 4 });
+  const limited = await refreshGitHub({ ...settings, maxDetailRequests: 3 });
   const partial = limited.report.delivery!.repositories[0]!.activity!;
   expect(partial.issues).toMatchObject({ checked: 1, responded: 0, responseRate: 0 });
   expect(partial.pulls.responseRate).toBeNull();
   expect(limited.report.delivery!.repositories[0]!.measurements!.activity.state).toBe("partial");
-  expect(limited.report.delivery!.requests).toBe(4);
+  expect(limited.report.delivery!.requests).toBe(3);
 });
 
 test("detail rate limits remain distinct from empty and malformed data", async () => {
@@ -392,4 +393,77 @@ test("detail rate limits remain distinct from empty and malformed data", async (
   expect(metrics.ci).toMatchObject({ state: "rate-limited", retryable: true, lastSuccessAt: null });
   metrics.ci.state = "empty";
   expect(() => evaluateSnapshot(snapshot)).toThrow("measurements");
+});
+
+test("balanced deep sampling buys all 30 CI and release samples with 60 attempts", async () => {
+  const { options } = github(30);
+  const details: string[] = [];
+  const fetcher = async (url: string) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith("/actions/runs")) {
+      details.push("ci");
+      return Response.json({ workflow_runs: [] });
+    }
+    if (searchParams.get("per_page") === "100" && pathname.endsWith("/releases")) {
+      details.push("release");
+      return Response.json([]);
+    }
+    return options.fetcher(url);
+  };
+  const settings = { ...options, fetcher, collectionLevel: "deep" as const, maxDetailRequests: 60 };
+  const result = await refreshGitHub(settings);
+  expect(details).toEqual([...Array(30).fill("ci"), ...Array(30).fill("release")]);
+  expect(result.report.delivery!.repositories.every(row => row.ci && row.releases)).toBe(true);
+  expect(result.report.delivery!.requests).toBe(60);
+  const next = { ...settings, cache: result.cache, include: "ci,releases" };
+  const plan = planRefresh(next);
+  expect(plan).toMatchObject({ repositories: 30, detailRequests: 0, reusedSections: 60 });
+  const warm = await refreshGitHub(next);
+  expect(warm.stats.requests).toBe(1);
+  expect(warm.report.delivery!.cacheHits).toBe(30);
+  expect(verifyEvaluation(warm.snapshot, warm.report).ok).toBe(true);
+});
+
+test("partial detail cache rotates missing projects and preserves separate observation times", async () => {
+  const { options } = github(2);
+  const calls: string[] = [];
+  const fetcher = async (url: string) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith("/actions/runs")) {
+      calls.push(path);
+      return Response.json({ workflow_runs: [] });
+    }
+    return options.fetcher(url);
+  };
+  const settings = { ...options, fetcher, collectionLevel: "standard" as const, maxDetailRequests: 1 };
+  const cold = await refreshGitHub(settings);
+  const second = await refreshGitHub({ ...settings, cache: cold.cache, now: at(0.05) });
+  expect(calls).toEqual(["/repos/sample/repo-0/actions/runs", "/repos/sample/repo-1/actions/runs"]);
+  expect(second.report.delivery!.repositories[0]!.measurements!.ci.lastSuccessAt).toBe(start.toISOString());
+  const third = await refreshGitHub({ ...settings, cache: second.cache, now: at(0.1), maxDetailRequests: 2 });
+  expect(third.report.delivery!.repositories.every(row => row.ci && row.releases)).toBe(true);
+  const fourth = await refreshGitHub({ ...settings, cache: third.cache, now: at(0.2), maxDetailRequests: 2 });
+  expect(fourth.report.delivery!.requests).toBe(1);
+  expect(fourth.report.delivery!.repositories[0]!.measurements!.releases.lastSuccessAt).toBe(at(0.1).toISOString());
+});
+
+test("plan is offline and resume reuses the last published cache", async () => {
+  const { runBuildmarks } = await import("../src/cli/buildmarks");
+  const root = await mkdtemp(join(tmpdir(), "buildmarks-plan-"));
+  try {
+    const { options } = github(1);
+    const args = ["sample", "--out", root, "--include", "ci", "--budget-mode", "balanced"];
+    const fetcher = async (url: string) => url.includes("/actions/runs") ? Response.json({ workflow_runs: [] }) : options.fetcher(url);
+    const offline = async () => { throw new Error("no network"); };
+    expect(JSON.parse(await runBuildmarks(["plan", ...args], offline)).detailRequests).toBe(30);
+    const config = join(root, "config.json");
+    await writeFile(config, JSON.stringify({ activityWindowDays: 3650 }));
+    args.push("--config", config);
+    await runBuildmarks(["refresh", ...args, "--resume"], fetcher);
+    expect(JSON.parse(await runBuildmarks(["plan", ...args], offline)).detailRequests).toBe(0);
+    expect(await runBuildmarks(["refresh", ...args, "--resume"], fetcher)).toContain('"requests":1');
+    await expect(runBuildmarks(["plan", "--include", "xyz"])).rejects.toThrow();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

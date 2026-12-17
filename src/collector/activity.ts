@@ -1,3 +1,4 @@
+import { digest } from "../evaluation/digest.js";
 import type { CollectedGitHubRepository } from "../shared/types.js";
 
 const day = 86400000;
@@ -27,10 +28,27 @@ function median(values: number[]) {
   return Math.round((values[middle]! + values[Math.floor((values.length - 1) / 2)]!) / 2 / 60000);
 }
 
-export async function collectActivity(repo: CollectedGitHubRepository, base: string, now: number,
-  json: (path: string) => Promise<unknown>, unavailable: string[]) {
+export interface ResponseCache {
+  [key: string]: { at: number; times: number[] };
+}
+
+export async function activityList(base: string, now: number, json: (path: string) => Promise<unknown>) {
   const since = new Date(now - 90 * day).toISOString();
   const list = rows(await json(base + "/issues?state=all&sort=updated&direction=desc&per_page=100&since=" + encodeURIComponent(since)));
+  return list.map(item => {
+    const user = author(item);
+    return { user: user ? { id: digest(user.login), bot: user.bot, association: user.association } : null,
+      created: Date.parse(String(item.created_at)), updated: Date.parse(String(item.updated_at)),
+      number: Number.isSafeInteger(item.number) ? Number(item.number) : 0, pr: !!item.pull_request,
+      state: item.state === "closed" || item.state === "open" ? item.state : "unknown",
+      comments: typeof item.comments === "number" ? item.comments : null };
+  });
+}
+
+export async function collectActivity(repo: CollectedGitHubRepository, base: string, now: number,
+  json: (path: string) => Promise<unknown>, unavailable: string[],
+  list: Awaited<ReturnType<typeof activityList>>, cache: ResponseCache) {
+  const owner = digest(repo.owner.toLowerCase());
   const excluded = { automation: 0, internal: 0, unknown: 0 };
   const people = new Set<string>();
   const issues = { total: 0, open: 0, checked: 0, responded: 0, longUnanswered: 0 };
@@ -38,36 +56,40 @@ export async function collectActivity(repo: CollectedGitHubRepository, base: str
   const durations: number[] = [];
   const sampled = { issues: 0, pulls: 0 };
   for (const item of list) {
-    const user = author(item);
+    const user = item.user;
     if (user?.bot) { excluded.automation++; continue; }
-    if (user && (user.login === repo.owner.toLowerCase() || maintainers.has(user.association))) {
+    if (user && (user.id === owner || maintainers.has(user.association))) {
       excluded.internal++;
       continue;
     }
-    const created = Date.parse(String(item.created_at));
+    const created = item.created;
     if (!user || !external.has(user.association) || !Number.isSafeInteger(item.number) || Number(item.number) < 1 ||
         !Number.isFinite(created) || created > now || !["open", "closed"].includes(String(item.state))) {
       excluded.unknown++;
       continue;
     }
-    const pr = !!item.pull_request;
+    const pr = item.pr;
     const group = pr ? pulls : issues;
     const key = pr ? "pulls" : "issues";
     group.total++;
     if (item.state === "open") group.open++;
-    if (pr) people.add(user.login);
+    if (pr) people.add(user.id);
     if (sampled[key] >= 5) continue;
     sampled[key]++;
     try {
-      const comments = item.comments === 0 ? [] : rows(await json(base + "/issues/" + item.number + "/comments?per_page=100"));
-      const reviews = pr ? rows(await json(base + "/pulls/" + item.number + "/reviews?per_page=100")) : [];
-      let incomplete = comments.length >= 100 || reviews.length >= 100;
-      function responses(records: Row[], field: string) {
+      const number = item.number;
+      const identity = digest([number, item.created, item.updated, item.comments, user.id]);
+      async function responses(path: string, field: string) {
+        const key = identity + field;
+        const saved = cache[key];
+        if (saved && saved.at <= now && now - saved.at < 3600000) return saved.times;
+        const records = rows(await json(path + "?per_page=100"));
+        let incomplete = records.length >= 100;
         const times: number[] = [];
         for (const row of records) {
           const responder = author(row);
           if (!responder) { incomplete = true; continue; }
-          if (responder.bot || responder.login === user!.login) continue;
+          if (responder.bot || digest(responder.login) === user!.id) continue;
           if (!maintainers.has(responder.association) && responder.login !== repo.owner.toLowerCase()) {
             if (!external.has(responder.association)) incomplete = true;
             continue;
@@ -76,11 +98,12 @@ export async function collectActivity(repo: CollectedGitHubRepository, base: str
           if (!Number.isFinite(at) || at < created || at > now) incomplete = true;
           else times.push(at);
         }
+        if (incomplete) throw new Error("Incomplete response history");
+        cache[key] = { at: now, times };
         return times;
       }
-      const replies = responses(comments, "created_at");
-      const reviewed = responses(reviews, "submitted_at");
-      if (incomplete) throw new Error("Incomplete response history");
+      const replies = item.comments === 0 ? [] : await responses(base + "/issues/" + number + "/comments", "created_at");
+      const reviewed = pr ? await responses(base + "/pulls/" + number + "/reviews", "submitted_at") : [];
       group.checked++;
       if (reviewed.length) pulls.reviewed++;
       if (replies.length || reviewed.length) {

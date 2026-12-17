@@ -1,4 +1,4 @@
-import { deliveryOptions } from "../collector/delivery.js";
+import { deliveryOptions, selection } from "../collector/delivery.js";
 import { reportMode } from "../evaluation/export.js";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -9,9 +9,10 @@ import type { RenderCardOptions } from "../renderer/svg.js";
 const commands = {
   policy: ["preset", "repo", "snapshot", "project-policies", "out"],
   init: ["username", "out", "no-workflow"],
+  plan: ["username", "out", "mode", "token"],
   doctor: ["username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode"],
   collect: ["username", "out", "token", "private-local"],
-  refresh: ["report-mode", "username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode", "no-history"],
+  refresh: ["resume", "report-mode", "username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode", "no-history"],
   evaluate: ["report-mode", "out", "layout", "theme", "policy", "project-policies", "project", "at", "demo"],
   compare: ["before-projects", "after-projects", "out", "before", "after", "at"],
   history: ["project-policies", "out", "previous", "store", "policy"],
@@ -20,8 +21,8 @@ const commands = {
 };
 
 type Command = keyof typeof commands;
-const switches = new Set(["detailed", "no-workflow", "private-local", "no-history", "demo"]);
-const fields = ["collectionLevel", "maxDetailRequests", "username", "output", "card", "refresh", "history", "historyDirectory",
+const switches = new Set(["resume", "detailed", "no-workflow", "private-local", "no-history", "demo"]);
+const fields = ["include", "budgetMode", "collectionLevel", "maxDetailRequests", "username", "output", "card", "refresh", "history", "historyDirectory",
   "policy", "projectPolicies", "assignments", ...numericGitHubOptions.values()];
 
 function object(value: unknown, allowed: string[]): Record<string, unknown> {
@@ -71,8 +72,10 @@ export async function resolveCommand(args: readonly string[]) {
   if (!Object.hasOwn(commands, command)) throw new Error("Unknown command. Run buildmarks --help.");
   const allowed = new Set(["config", ...commands[command]]);
   if (allowed.has("project-policies")) allowed.add("assignments");
-  const live = ["refresh", "collect", "doctor"].includes(command);
+  const live = ["refresh", "collect", "doctor", "plan"].includes(command);
   if (live) {
+    allowed.add("include");
+    allowed.add("budget-mode");
     allowed.add("collection-level");
     allowed.add("max-detail-requests");
   }
@@ -110,7 +113,9 @@ export async function resolveCommand(args: readonly string[]) {
   if (flags.has("demo")) output = join(output, "demo");
   const store = flags.has("store") ? resolve(flags.get("store")!) :
     config.historyDirectory ? resolve(root, config.historyDirectory as string) : join(output, "history");
-  const mode = command === "collect" ? "full" : flags.get("mode") ?? config.refresh ?? "full";
+  if (flags.has("resume") && flags.has("mode") && flags.get("mode") !== "incremental") throw new Error("Resume requires incremental mode");
+  const mode = flags.has("resume") ? "incremental" : command === "collect" ? "full" :
+    flags.get("mode") ?? config.refresh ?? (command === "plan" ? "incremental" : "full");
   if (mode !== "full" && mode !== "incremental" && mode !== "force-refresh") throw new Error("Invalid refresh mode");
   const settings = config.card as RenderCardOptions | undefined;
   const layout = flags.get("layout") ?? settings?.layout ?? "compact";
@@ -122,8 +127,15 @@ export async function resolveCommand(args: readonly string[]) {
   const token = flags.get("token")?.trim();
   const limit = flags.get("max-detail-requests");
   if (limit !== undefined && !/^\d+$/.test(limit)) throw new Error("Expected a non-negative detail budget");
-  const detail = deliveryOptions(flags.get("collection-level") ?? config.collectionLevel,
+  const include = flags.get("include") ?? config.include as string | undefined;
+  const selected = selection(include);
+  const deep = selected?.some(key => key === "activity" || key === "pulls");
+  const budgetMode = flags.get("budget-mode") ?? config.budgetMode ?? "balanced";
+  if (budgetMode !== "balanced") throw new Error("Expected --budget-mode balanced");
+  const detail = deliveryOptions(flags.get("collection-level") ?? (flags.has("include") ? (deep ? "deep" : "standard") :
+    config.collectionLevel ?? (selected ? deep ? "deep" : "standard" : "basic")),
     limit === undefined ? config.maxDetailRequests : Number(limit));
+  if (selected && (detail.level === "basic" || deep && detail.level !== "deep")) throw new Error("Include conflicts with collection level");
   if (privateLocal && detail.level !== "basic") throw new Error("Detailed collection is public only");
   if (privateLocal && (!token || !flags.has("out") || mode !== "full")) {
     throw new Error("Private-local collection needs --token, a separate explicit --out and full mode");
@@ -148,7 +160,7 @@ export async function resolveCommand(args: readonly string[]) {
   if (command === "refresh" && flags.has("store") && flags.has("no-history")) throw new Error("Conflicting history options");
   const autoHistory = command === "refresh" && !flags.has("no-history") && (config.history === true || flags.has("store"));
   const snapshot = join(output, "buildmarks-snapshot.json");
-  return { command, detail, exportMode: reportMode(flags.get("report-mode")), configPath, root, flags, files, username, output, store, mode, card, autoHistory, collector,
+  return { command, detail, include, exportMode: reportMode(flags.get("report-mode")), configPath, root, flags, files, username, output, store, mode, card, autoHistory, collector,
     token, privateLocal, snapshot, input: !accountCommand && positional ? resolve(positional) : snapshot } as const;
 }
 

@@ -77,12 +77,12 @@ function renderDelivery(report: EvaluationReport) {
         : "Responses unavailable";
       return label + " · " + group.total + " external, " + group.open + " open · " + response;
     }
-    const checks = !ci ? "Runs unavailable" : !ci.recentCompletedRuns ? "No eligible runs" :
+    const checks = record.included && !record.included.includes("ci") ? "Runs not requested" : !ci ? "Runs unavailable" : !ci.recentCompletedRuns ? "No eligible runs" :
       (ci.repeatedFailures ? "Repeated failures" : "Latest " + ci.latestConclusion) +
       " · " + ci.successfulRuns + " successful, " + ci.failedRuns + " failed";
     const intervals = release?.intervalsDays.length ? release.intervalsDays.join(", ") + " days" : "Insufficient history";
     const notes = (value: boolean | null) => value === null ? "unknown" : value ? "yes" : "no";
-    const published = !release ? "Releases unavailable" :
+    const published = record.included && !record.included.includes("releases") ? "Releases not requested" : !release ? "Releases unavailable" :
       release.stable + " stable, " + release.prereleases + " prereleases" + (release.sampleLimited ? " (sample)" : "") +
       " · Latest stable " + (release.latestStableAt ?? "none") + " · Notes " + notes(release.hasNotes) +
       " · Assets " + notes(release.hasAssets) + " · Changelog match " + notes(record.changelogMatch);

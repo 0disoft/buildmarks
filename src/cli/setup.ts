@@ -129,7 +129,9 @@ export async function doctor(settings: CommandSettings) {
     "Estimate excludes retries and extra pages for filtered repositories."
   ];
   if (settings.detail.level !== "basic") {
-    const maximum = count * (settings.detail.level === "deep" ? 20 : 3);
+    const selected = settings.include?.split(",").map(key => key.trim());
+    const maximum = count * (selected ? selected.length + (selected.includes("activity") ? 15 : 0) +
+      (selected.includes("changelog") && !selected.includes("releases") ? 1 : 0) : settings.detail.level === "deep" ? 20 : 3);
     lines.push("Additional requests (" + settings.detail.level + "): up to " + maximum +
       " before retries · Separate budget: " + settings.detail.budget);
   }

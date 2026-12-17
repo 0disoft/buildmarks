@@ -1,5 +1,5 @@
 import type { ActivitySummary } from "../collector/activity.js";
-import type { DeliveryReport } from "../collector/delivery.js";
+import { sections, type DeliveryReport } from "../collector/delivery.js";
 import { deliveryMeasurements } from "../collector/measurement.js";
 import { digest } from "../evaluation/digest.js";
 import type { ObservationSnapshot } from "./snapshot.js";
@@ -54,7 +54,17 @@ export function validateDeliveryReport(report: DeliveryReport, snapshot: Observa
     check(observed <= collectedAt && typeof item.configured === "boolean" && Array.isArray(item.unavailable) &&
       item.unavailable.every(reason => typeof reason === "string") &&
       (item.changelogMatch === null || typeof item.changelogMatch === "boolean"), "observation metadata");
+    if (item.included !== undefined) {
+      check(Array.isArray(item.included) && item.included.length > 0 && new Set(item.included).size === item.included.length &&
+        item.included.every(key => sections.includes(key)), "included");
+    }
+    if (item.observedTimes !== undefined) {
+      check(item.observedTimes && typeof item.observedTimes === "object" && !Array.isArray(item.observedTimes) &&
+        Object.keys(item.observedTimes).every(key => sections.some(section => section === key)), "observedTimes");
+      for (const date of Object.values(item.observedTimes)) check(instant(date, "observedTimes") <= observed, "future observation");
+    }
     const { ci, releases, collaboration, activity } = item;
+    const releaseTime = item.observedTimes?.releases ? Date.parse(item.observedTimes.releases) : observed;
     if (ci !== null) {
       check(ci && counts(ci.successfulRuns, ci.failedRuns, ci.recentCompletedRuns, ci.excludedRuns) &&
         ci.successfulRuns + ci.failedRuns === ci.recentCompletedRuns && ci.recentCompletedRuns + ci.excludedRuns <= limit,
@@ -70,7 +80,7 @@ export function validateDeliveryReport(report: DeliveryReport, snapshot: Observa
         releases.intervalsDays.every(value => counts(value) && value <= 365) &&
         releases.intervalsDays.length <= Math.max(0, releases.stable - 1), "release sample");
       const latest = releases.latestStableAt === null ? null : instant(releases.latestStableAt, "latestStableAt");
-      check(releases.stable ? latest !== null && latest <= observed && typeof releases.hasAssets === "boolean" &&
+      check(releases.stable ? latest !== null && latest <= releaseTime && typeof releases.hasAssets === "boolean" &&
         typeof releases.hasNotes === "boolean" : latest === null && releases.hasAssets === null && releases.hasNotes === null,
         "stable release");
       if (releases.stablePublishedAt !== undefined) {
@@ -78,7 +88,7 @@ export function validateDeliveryReport(report: DeliveryReport, snapshot: Observa
         check(Array.isArray(dates) && dates.length <= releases.stable &&
           releases.intervalsDays.length === Math.max(0, dates.length - 1), "stablePublishedAt");
         const times = dates.map(date => instant(date, "stablePublishedAt"));
-        const cutoff = observed - 365 * 86400000;
+        const cutoff = releaseTime - 365 * 86400000;
         check((times[0] ?? null) === (latest !== null && latest >= cutoff ? latest : null) &&
           times.every((time, i) => time >= cutoff && (!i || time <= times[i - 1]! &&
             Math.round((times[i - 1]! - time) / 86400000) === releases.intervalsDays[i - 1])), "release chronology");

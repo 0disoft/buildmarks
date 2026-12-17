@@ -1,5 +1,5 @@
 import { deliveryMeasurements } from "./measurement.js";
-import { collectActivity, type ActivitySummary } from "./activity.js";
+import { activityList, type ResponseCache, collectActivity, type ActivitySummary } from "./activity.js";
 import type { CollectedGitHubRepository } from "../shared/types.js";
 import { GitHubCollectorError } from "./github-errors.js";
 
@@ -56,6 +56,8 @@ function releases(value: unknown, now: number, limit: number) {
 
 export interface DeliveryRecord {
   measurements?: ReturnType<typeof deliveryMeasurements>;
+  included?: Section[];
+  observedTimes?: Partial<Record<Section, string>>;
   repositoryId: string;
   observedAt: string;
   configured: boolean;
@@ -75,42 +77,127 @@ export interface DeliveryReport {
   repositories: DeliveryRecord[];
 }
 
-export async function collectDelivery(repo: CollectedGitHubRepository, branch: string, now: Date,
-  level: DeliveryReport["level"], json: (path: string) => Promise<unknown>, raw: (path: string) => Promise<string | null>) {
-  const base = "/repos/" + encodeURIComponent(repo.owner) + "/" + encodeURIComponent(repo.name);
-  const limit = level === "deep" ? 100 : 20;
-  const unavailable: string[] = [];
-  async function read<T>(key: string, task: () => Promise<T>) {
-    try { return await task(); }
-    catch (error) {
-      const reason = error instanceof GitHubCollectorError ? error.code : "invalid_response";
-      unavailable.push(key + ": " + reason);
-      return null;
+export const sections = ["ci", "releases", "activity", "pulls", "changelog"] as const;
+export type Section = typeof sections[number];
+export function selection(include?: string) {
+  if (include === undefined) return undefined;
+  const keys = include.split(",").map(key => key.trim());
+  if (!keys.length || keys.some(key => !sections.includes(key as Section)) || new Set(keys).size !== keys.length)
+    throw new Error("Expected distinct sections: " + sections.join(","));
+  if (keys.includes("changelog") && !keys.includes("releases")) keys.push("releases");
+  return sections.filter(key => keys.includes(key));
+}
+
+export interface DetailCache {
+  ci?: { at: number; size: number; value: DeliveryRecord["ci"] };
+  releases?: { at: number; size: number; value: ReturnType<typeof releases> };
+  pulls?: { at: number; value: NonNullable<DeliveryRecord["collaboration"]> };
+  changelog?: { at: number; tag: string; value: boolean };
+  list?: { at: number; items: Awaited<ReturnType<typeof activityList>> };
+  responses?: ResponseCache;
+  activity?: { at: number; value: ActivitySummary };
+}
+
+export function reusable(cache: DetailCache, key: Section, now: number, size: number) {
+  const item = cache[key];
+  if (!item || item.at > now) return false;
+  if ("size" in item && item.size !== size) {
+    if (key === "ci" && cache.ci?.value) {
+      const sample = cache.ci.value.recentCompletedRuns + cache.ci.value.excludedRuns;
+      if (sample >= Math.min(item.size, size)) return false;
+    } else if (key === "releases" && cache.releases) {
+      const sample = cache.releases.value.result;
+      if (sample.sampleLimited || sample.stable + sample.prereleases >= Math.min(item.size, size)) return false;
+    } else return false;
+  }
+  const ttl = { ci: 600, releases: 21600, activity: 1800, pulls: 1800, changelog: Infinity };
+  return now - item.at < ttl[key] * 1000;
+}
+
+export async function collectDelivery(repos: CollectedGitHubRepository[], branches: Map<string | undefined, string>,
+  now: Date, level: DeliveryReport["level"], json: (path: string) => Promise<unknown>,
+  raw: (path: string) => Promise<string | null>, cacheFor: (id: string) => DetailCache,
+  include?: string, signal?: AbortSignal) {
+  const time = now.getTime();
+  const size = level === "deep" ? 100 : 20;
+  const selected = selection(include) ?? sections.filter(key => level === "deep" || !["activity", "pulls"].includes(key));
+  const jobs = repos.filter(repo => repo.githubId && repo.visibility !== "private").map(repo => {
+    const id = repo.githubId!;
+    const record: DeliveryRecord = { repositoryId: "github:" + id, observedAt: now.toISOString(),
+      configured: repo.files.hasCi, ci: null, releases: null, changelogMatch: null, unavailable: [], observedTimes: {} };
+    if (include) record.included = selected;
+    return { repo, record, cache: cacheFor(id), branch: branches.get(id)!, hits: 0, attempts: 0,
+      base: "/repos/" + encodeURIComponent(repo.owner) + "/" + encodeURIComponent(repo.name) };
+  });
+  for (const key of ["ci", "releases", "list", "pulls", "activity", "changelog"] as const) {
+    if (key === "list") {
+      if (!selected.includes("activity")) continue;
+      for (const { cache, record, base } of [...jobs].sort((a,b) => (a.cache.list?.at ?? 0) - (b.cache.list?.at ?? 0))) {
+        signal?.throwIfAborted();
+        if (cache.list && time - cache.list.at < 1800000) continue;
+        delete cache.list;
+        delete cache.activity;
+        try {
+          cache.list = { at: time, items: await activityList(base, time, json) };
+        } catch (error) {
+          signal?.throwIfAborted();
+          record.activity = null;
+          record.unavailable.push("activity: " + (error instanceof GitHubCollectorError ? error.code : "invalid_response"));
+        }
+      }
+      continue;
+    }
+    if (!selected.includes(key)) continue;
+    const ordered = [...jobs].sort((a,b) => (a.cache[key]?.at ?? 0) - (b.cache[key]?.at ?? 0));
+    for (const job of ordered) {
+      signal?.throwIfAborted();
+      const { record, cache, base, branch, repo } = job;
+      if (key === "activity" && !cache.list) { job.attempts++; continue; }
+      const tag = cache.releases?.value.tag;
+      if (key === "changelog" && (!record.releases || !tag || !repo.files.hasChangelog)) continue;
+      const hit = reusable(cache, key, time, size) && (key !== "changelog" || cache.changelog?.tag === tag);
+      job.attempts++;
+      if (hit) job.hits++;
+      try {
+        if (key === "ci") {
+          if (!hit) cache.ci = { at: time, size, value: runs(await json(base + "/actions/runs?event=push&status=completed&branch=" +
+            encodeURIComponent(branch) + "&per_page=" + size), branch) };
+          record.ci = cache.ci!.value;
+        } else if (key === "releases") {
+          if (!hit) cache.releases = { at: time, size, value: releases(await json(base + "/releases?per_page=" + size), time, size) };
+          record.releases = cache.releases!.value.result;
+        } else if (key === "pulls") {
+          if (!hit) {
+            const pulls = records(await json(base + "/pulls?state=closed&sort=updated&direction=desc&per_page=100"));
+            for (const pull of pulls) if (pull.merged_at !== null) timestamp(pull.merged_at);
+            cache.pulls = { at: time, value: { closedPulls: pulls.length, mergedPulls: pulls.filter(p => p.merged_at !== null).length } };
+          }
+          record.collaboration = cache.pulls!.value;
+        } else if (key === "changelog" && tag) {
+          if (!hit) {
+            const text = await raw(base + "/contents/CHANGELOG.md?ref=" + encodeURIComponent(branch));
+            if (!text) throw new Error("Missing changelog");
+            const version = tag.replace(/^v(?=[0-9])/, "");
+            cache.changelog = { at: time, tag, value: text.split(/[^a-zA-Z0-9.+-]+/).some(word => word === tag || word === version) };
+          }
+          record.changelogMatch = cache.changelog!.value;
+        } else if (key === "activity") {
+          const failures = record.unavailable.length;
+          const responses = cache.responses ??= {};
+          for (const [id, value] of Object.entries(responses)) if (time - value.at >= 3600000) delete responses[id];
+          record.activity = hit ? cache.activity!.value :
+            await collectActivity(repo, base, time, json, record.unavailable, cache.list!.items, responses);
+          if (!hit && failures === record.unavailable.length) cache.activity = { at: cache.list!.at, value: record.activity };
+        }
+        record.observedTimes![key] = new Date(key === "activity" ? cache.list!.at : hit ? cache[key]!.at : time).toISOString();
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (key === "pulls") record.collaboration = null;
+        if (key === "activity") record.activity = null;
+        record.unavailable.push(key + ": " + (error instanceof GitHubCollectorError ? error.code : "invalid_response"));
+      }
     }
   }
-  const ci = await read("ci", async () => runs(await json(base + "/actions/runs?event=push&status=completed&branch=" +
-    encodeURIComponent(branch) + "&per_page=" + limit), branch));
-  const history = await read("releases", async () => releases(await json(base + "/releases?per_page=" + limit), now.getTime(), limit));
-  const result: DeliveryRecord = { repositoryId: "github:" + repo.githubId, observedAt: now.toISOString(),
-    configured: repo.files.hasCi, ci, releases: history?.result ?? null, changelogMatch: null, unavailable };
-  if (level === "deep") {
-    result.collaboration = await read("pulls", async () => {
-      const pulls = records(await json(base + "/pulls?state=closed&sort=updated&direction=desc&per_page=100"));
-      for (const pull of pulls) if (pull.merged_at !== null) timestamp(pull.merged_at);
-      return { closedPulls: pulls.length, mergedPulls: pulls.filter(pull => pull.merged_at !== null).length };
-    });
-  }
-  if (history?.tag && repo.files.hasChangelog) {
-    const version = history.tag.replace(/^v(?=[0-9])/, "");
-    result.changelogMatch = await read("changelog", async () => {
-      const text = await raw(base + "/contents/CHANGELOG.md?ref=" + encodeURIComponent(branch));
-      if (!text) throw new Error("Missing changelog");
-      return text.split(/[^a-zA-Z0-9.+-]+/).some(word => word === history.tag || word === version);
-    });
-  }
-  if (level === "deep") {
-    result.activity = await read("activity", () => collectActivity(repo, base, now.getTime(), json, unavailable));
-  }
-  result.measurements = deliveryMeasurements(result);
-  return result;
+  for (const { record } of jobs) record.measurements = deliveryMeasurements(record);
+  return { repositories: jobs.map(job => job.record), cacheHits: jobs.filter(job => job.hits === job.attempts && job.hits).length };
 }

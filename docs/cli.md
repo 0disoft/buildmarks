@@ -1,6 +1,6 @@
 # Buildmarks CLI
 
-Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.13.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
+Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.14.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
 
 ## First run
 
@@ -99,7 +99,7 @@ Use `collectionLevel` and `maxDetailRequests` in config or library options. Coll
 - `standard` samples up to 20 completed Actions runs and 20 releases per repository. When a changelog is detected, it also checks the latest stable tag against the root CHANGELOG.md file.
 - `deep` raises each sample to 100 and counts merged pull requests among up to 100 recently updated closed pull requests.
 
-Extra requests run after basic collection with a separate budget of 60 attempts by default, including retries. Zero disables fresh detail requests. Both phases share the GitHub quota and the collection deadline. Missing data, exhausted budgets and denied access appear as unavailable. Incremental refresh reuses complete observations for less than five minutes when level, revision and cached base data match.
+Extra requests run after basic collection with a separate budget of 60 attempts by default, including retries. Zero disables fresh detail requests. Both phases share the GitHub quota and the collection deadline. Missing data, exhausted budgets and denied access appear as unavailable. Incremental refresh reuses fresh sections independently. See [request planning](#request-planning).
 
 Only completed default-branch push runs with success, failure or timeout count. Two consecutive failures in the sample flag repeated failures across workflows. This describes Actions runs and does not establish that a particular test suite ran. The release summary excludes drafts, separates prereleases and reports intervals between sampled stable publications within 365 days. A tag match is a text check. Assets and publication dates do not prove production deployment.
 
@@ -122,3 +122,16 @@ New public detail records provide `measurements` for CI, releases, changelog mat
 - `not-applicable` means the check was not requested or did not apply. Other failures use `unavailable`.
 
 `sampleSize` is null when no sample was obtained. `lastSuccessAt` refers to a successful observation represented in the record, including a cached one. It is null if no such result is present. `retryable` indicates whether a later collection may help. The collector does not retry indefinitely. Existing `unavailable` messages retain additional reasons.
+
+## Request planning
+
+```sh
+buildmarks plan octocat --collection-level deep --max-detail-requests 60
+buildmarks refresh octocat --include ci,releases --budget-mode balanced --resume
+```
+
+Plan reads the matching local cache without contacting GitHub. It assumes the cached repository sample stays unchanged or uses the scan limit on a cold start. Estimates exclude retries and extra filtered pages. Activity costs assume up to 15 response requests per list. The CLI reports section hits, estimated requests, skipped sections and a recommended scope. Library callers can use `planRefresh(options)`.
+
+Balanced is the default scheduler. It checks CI across projects, releases, activity lists, closed pulls, responses, then changelog matches. Missing and older observations go first within a phase. Use `--include` with a comma-separated subset of `ci,releases,activity,pulls,changelog`. Changelog matching requires releases. The CLI infers standard or deep unless the level is explicit. Library callers should specify the level. Config accepts `include` and `budgetMode`.
+
+`--resume` selects incremental refresh and reuses the last saved cache, including successful sections from a budget-limited run. An interrupted write retains the previous published set. No in-flight network requests are persisted. Run with the same account, authentication context, output directory and collection settings. Use `--mode force-refresh` to ignore the cache.

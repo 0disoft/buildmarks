@@ -5,7 +5,7 @@ Buildmarks is published to npm as a library and CLI. For a profile README that o
 ## Current Status
 
 - npm package name: `buildmarks`
-- Current package version: `1.13.0`
+- Current package version: `1.14.0`
 - CLI entry point: `dist/cli/buildmarks.js` (installed as `buildmarks`).
 - Export the library from `dist/index.js` with TypeScript declarations at `dist/index.d.ts`.
 - Keep the package contents dry-run checkable with `npm pack --dry-run`.
@@ -26,7 +26,7 @@ Configure the npm package Trusted Publisher connection with:
 
 ## CLI
 
-Use `npx buildmarks@1.13.0 evaluate --demo` or `bunx buildmarks@1.13.0 evaluate --demo` with Node.js 22+ installed. See [CLI reference](cli.md). Existing Bun scripts and Action inputs retain their original arguments. The package includes the example fixture used by the CLI.
+Use `npx buildmarks@1.14.0 evaluate --demo` or `bunx buildmarks@1.14.0 evaluate --demo` with Node.js 22+ installed. See [CLI reference](cli.md). Existing Bun scripts and Action inputs retain their original arguments. The package includes the example fixture used by the CLI.
 
 ## Package Contents Dry Run
 

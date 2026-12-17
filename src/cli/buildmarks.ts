@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { runPolicy } from "./policy-command.js";
-import { mkdir } from "node:fs/promises";
+import { planRefresh } from "../collector/refresh.js";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildmarksVersion, collectGitHubSnapshot, parseSnapshot, simulateImprovements, type GitHubCollectorFetch } from "../index.js";
@@ -18,6 +19,7 @@ Usage: buildmarks <command> [options]
 
   policy                list | init --preset id | validate | explain --repo id | diff old.json new.json
   init [username]       Create config and workflow example [--no-workflow]
+  plan [username]       Estimate requests from trusted local cache without GitHub access
   doctor                Check settings, paths, policies and API budget offline
   collect [username]    Save a GitHub snapshot only
   refresh [username]    Generate snapshot, profile card and HTML/JSON reports
@@ -30,6 +32,7 @@ Usage: buildmarks <command> [options]
 Evaluate and refresh: --report-mode full|standard|summary|archive
 Settings: --config file, --out directory, --policy file, --project-policies file
 Card: --layout compact|detailed, --theme auto|dark|light
+Scheduling: --include ci,releases,activity,pulls,changelog --budget-mode balanced --resume
 Details: --collection-level basic|standard|deep, --max-detail-requests N
 Collection: --token value, --private-local, --max-api-requests N,
   --max-repositories-scanned N, --max-repositories-scored N, --activity-window-days N
@@ -44,7 +47,7 @@ function historyArgs(settings: CommandSettings) {
 async function live(settings: CommandSettings, fetcher?: GitHubCollectorFetch) {
   const { username, output, collector, token, privateLocal, snapshot, command } = settings;
   if (!username) throw new Error("Specify a GitHub username or run buildmarks init <username>");
-  const options = { collectionLevel: settings.detail.level, maxDetailRequests: settings.detail.budget,
+  const options = { ...(settings.include ? { include: settings.include } : {}), collectionLevel: settings.detail.level, maxDetailRequests: settings.detail.budget,
     policy: collector, privateLocal, ...(token ? { token } : {}), ...(fetcher ? { fetcher } : {}) };
   if (privateLocal) console.error(privateLocalPublicCommitWarning);
   if (command === "collect") {
@@ -86,6 +89,16 @@ export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCol
   const settings = await resolveCommand(args);
   const { command, output, flags, files } = settings;
   if (command === "init") return initProject(settings);
+  if (command === "plan") {
+    let cache = "";
+    if (settings.mode === "incremental" && settings.username) {
+      try { cache = await readFile(join(output, ".buildmarks-cache.json"), "utf8"); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+    }
+    return JSON.stringify(planRefresh({ username: settings.username ?? "", cache, policy: settings.collector,
+      ...(settings.token ? { token: settings.token } : {}), ...(settings.include ? { include: settings.include } : {}),
+      collectionLevel: settings.detail.level, maxDetailRequests: settings.detail.budget }), null, 2);
+  }
   if (command === "simulate") {
     const id = flags.get("repo");
     const additions = flags.get("add");

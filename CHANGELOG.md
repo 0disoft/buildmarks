@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.14.0 - 2026-12-18
+
+- Schedule CI and releases across all repositories before activity lists, pull requests, responses and changelogs.
+- Reuse fresh sections and response observations independently, retaining original timestamps.
+- Add offline planning, section selection and incremental resume from the last saved cache.
+
 ## v1.13.0 - 2026-12-18
 
 - Validate delivery records, repository identity, sample counts, response rates, timestamps and request budgets before evaluation.

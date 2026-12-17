@@ -1,4 +1,4 @@
-import type { DeliveryRecord } from "./delivery.js";
+import type { DeliveryRecord, Section } from "./delivery.js";
 
 export type MeasurementState = "observed" | "empty" | "partial" | "budget-exhausted" | "rate-limited" | "not-applicable" | "unavailable";
 export interface ObservationStatus {
@@ -10,16 +10,16 @@ export interface ObservationStatus {
 
 export function deliveryMeasurements(record: DeliveryRecord) {
   const { ci, releases, activity, collaboration, unavailable, observedAt } = record;
-  function status(key: string, count: number | null, partial = false, applicable = true): ObservationStatus {
+  function status(key: Section, count: number | null, partial = false, applicable = true): ObservationStatus {
     const error = unavailable.find(reason => reason.startsWith(key + ":"));
     let state: MeasurementState;
-    if (!applicable) state = "not-applicable";
+    if (!applicable || (record.included && !record.included.includes(key))) state = "not-applicable";
     else if (partial) state = "partial";
     else if (count !== null) state = count === 0 ? "empty" : "observed";
     else if (error?.includes("github_request_budget_exhausted")) state = "budget-exhausted";
     else if (error?.includes("github_rate_limited")) state = "rate-limited";
     else state = "unavailable";
-    return { state, sampleSize: count, lastSuccessAt: count === null ? null : observedAt,
+    return { state, sampleSize: count, lastSuccessAt: count === null ? null : record.observedTimes?.[key] ?? observedAt,
       retryable: !["observed", "empty", "not-applicable"].includes(state) };
   }
   return {
