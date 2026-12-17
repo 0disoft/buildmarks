@@ -146,17 +146,19 @@ function maintenance(days: number, ordered: { snapshot: ObservationSnapshot; tim
   const recovered = new Set<string>();
   const compared = new Set<string>();
   const releases = new Set<string>();
-  const lastRuns = new Map<string, string>();
+  const lastRuns = new Map<string, { observedAt: number; conclusion: string }>();
   let releaseSources = 0;
   for (const { snapshot, time } of ordered) {
     if (time < cutoff) continue;
     for (const record of snapshot.delivery?.repositories ?? []) {
       const id = record.repositoryId;
       const conclusion = record.ci?.latestConclusion;
-      if (conclusion && Date.parse(record.observedTimes?.ci ?? record.observedAt) >= cutoff) {
-        if (lastRuns.has(id)) compared.add(id);
-        if (lastRuns.get(id) === "failure" && conclusion === "success") recovered.add(id);
-        lastRuns.set(id, conclusion);
+      const observedAt = Date.parse(record.observedTimes?.ci ?? record.observedAt);
+      const last = lastRuns.get(id);
+      if (conclusion && observedAt >= cutoff && (!last || observedAt > last.observedAt)) {
+        if (last) compared.add(id);
+        if (last?.conclusion === "failure" && conclusion === "success") recovered.add(id);
+        lastRuns.set(id, { observedAt, conclusion });
       }
       if (record.releases?.stablePublishedAt) {
         releaseSources++;

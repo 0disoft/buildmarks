@@ -298,8 +298,18 @@ test("optional delivery filters runs, separates releases and reuses only recent 
   expect(JSON.stringify(deep)).not.toContain("private body");
   const warm = await refreshGitHub({ ...settings, cache: deep.cache });
   expect(warm.report.delivery).toMatchObject({ requests: 0, cacheHits: 1 });
+  const cached = await refreshGitHub({ ...settings, cache: warm.cache, now: new Date(start.getTime() + 60000) });
+  expect(cached.snapshot.delivery!.repositories[0]!.observedTimes?.ci).toBe(start.toISOString());
+  const repeated = analyzeHistory([deep.snapshot, cached.snapshot]);
+  for (const period of repeated.maintenance!) {
+    expect(period).toMatchObject({ ciCompared: 0, ciRecovered: null });
+  }
   const expired = await refreshGitHub({ ...settings, cache: warm.cache, now: at(1) });
   expect(expired.report.delivery!.requests).toBe(3);
+  const fresh = analyzeHistory([deep.snapshot, cached.snapshot, expired.snapshot]);
+  for (const period of fresh.maintenance!) {
+    expect(period).toMatchObject({ ciCompared: 1, ciRecovered: 0 });
+  }
 });
 
 test("optional failures and exhausted detail budgets preserve basic reports", async () => {
