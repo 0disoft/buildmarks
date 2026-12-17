@@ -10,17 +10,19 @@ export { GitHubCollectorError, type CollectPublicGitHubProfileOptions, type GitH
 export { createGitHubRequestLimiter } from "./collector/request-limiter.js";
 export { renderFallbackCard, type RenderCardOptions } from "./renderer/svg.js";
 export { parseSnapshot, importLegacyProfile, type Observation, type ObservationSnapshot, type RepositorySnapshot } from "./snapshot/snapshot.js";
+export { officialProjectPolicies, defaultProjectPolicies, type ProjectDimension, type ProjectPolicy,
+  type ProjectPolicySet, type ProjectAssessment } from "./evaluation/project-policy.js";
 export { defaultPolicy, type EvaluationPolicy } from "./evaluation/policy.js";
 export { evaluateSnapshot, renderUserSignalCard, renderStaticReportHtml, type EvaluationOptions,
   type EvidenceRecord, type EvaluationReport, type ProfileEvaluation, type RepositoryEvaluation } from "./evaluation/report.js";
 export type { CriterionDecision, EvaluationTrace } from "./evaluation/trace.js";
 export type { RecordedReport, Reproduction } from "./evaluation/digest.js";
-export { replaySnapshot, verifyEvaluation, type VerificationResult } from "./evaluation/replay.js";
+export { replaySnapshot, verifyEvaluation, type VerificationPolicies, type VerificationResult } from "./evaluation/replay.js";
 export { comparePolicies, type ComparisonOptions, type PolicyComparison } from "./evaluation/comparison.js";
 export { renderPolicyComparisonHtml } from "./reporter/comparison.js";
 export { analyzeHistory, type HistoryReport } from "./evaluation/history.js";
 export { renderHistoryHtml } from "./reporter/history.js";
-export { renderHistoryCard } from "./renderer/svg.js";
+export { renderProjectPolicyCard, renderHistoryCard } from "./renderer/svg.js";
 export { migrateLegacyInput } from "./migration/legacy-v0.js";
 
 export async function collectGitHubSnapshot({ username, privateLocal, ...options }:

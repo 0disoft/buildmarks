@@ -52,7 +52,7 @@ Browse [all 30 personas and Balanced Builder](docs/personas.md), or read [the ca
 
 ## Status
 
-This checkout targets Buildmarks 1.4.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
+This checkout targets Buildmarks 1.5.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
 
 The intended license is 0BSD so the scoring rules, renderer, and self-host path can stay easy to reuse.
 
@@ -196,6 +196,17 @@ bun run compare-policies example-snapshot.json --after fixtures/example-policy.j
 ```
 
 The comparison uses one evaluation time and the same repositories for both policies. The before policy defaults to the built-in rules. See [offline replay](docs/offline-replay.md) for custom policies, timestamp overrides, hashes and verification limits.
+
+## Project policies
+
+Version 1.5 adds a separate assessment for each project. The default profile score still uses the common six areas. The HTML report identifies the policy and version behind each project score. Use the repository ID from the snapshot to generate a project card.
+
+```sh
+bun run evaluate snapshot.json --project-policies rules.json --project github:123 --out out/project
+bun run verify snapshot.json --report out/project/buildmarks-report.json --project-policies rules.json
+```
+
+See [project policies](docs/project-policies.md) for the built-in rules, a runnable example and independent verification.
 
 ## Refresh public projects incrementally
 

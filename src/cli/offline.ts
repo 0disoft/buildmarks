@@ -1,8 +1,8 @@
 import { runHistory } from "./history.js";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { comparePolicies, parseSnapshot, renderPolicyComparisonHtml, renderStaticReportHtml,
-  replaySnapshot, verifyEvaluation, type EvaluationPolicy, type EvaluationReport } from "../index.js";
+import { comparePolicies, parseSnapshot, renderProjectPolicyCard, renderPolicyComparisonHtml, renderStaticReportHtml,
+  replaySnapshot, verifyEvaluation, type EvaluationPolicy, type ProjectPolicySet, type EvaluationReport } from "../index.js";
 import { parseInstant } from "../evaluation/replay.js";
 import { isMissingOptionValue } from "./args.js";
 import { assertInputNotReplaced } from "./input-output.js";
@@ -10,10 +10,10 @@ import { isMainModule } from "./main.js";
 import { resolveRequiredPath, writeTextFilesAsSet } from "./write-output.js";
 import { privateLocalPublicCommitWarning } from "../shared/private-local-warning.js";
 
-const usage = `evaluate <snapshot.json> [--policy file] [--at ISO] [--out directory]
+const usage = `evaluate <snapshot.json> [--policy file] [--project-policies file] [--project id] [--at ISO] [--out directory]
 compare-policies <snapshot.json> [--before file] --after file [--at ISO] [--out directory]
 history <snapshot.json> (--previous file | --store directory) [--policy file] [--out directory]
-verify <snapshot.json> --report file`;
+verify <snapshot.json> --report file [--policy file] [--project-policies file]`;
 
 async function readJson(path: string): Promise<unknown> {
   const source = await readFile(path, "utf8");
@@ -30,8 +30,8 @@ export async function runOffline(args: readonly string[]): Promise<string> {
     throw new Error(usage);
   }
   const allowed = command === "history" ? ["--store", "--previous", "--policy", "--out"] :
-    command === "verify" ? ["--report"] :
-    command === "evaluate" ? ["--policy", "--out", "--at"] : ["--before", "--after", "--out", "--at"];
+    command === "verify" ? ["--report", "--policy", "--project-policies"] :
+    command === "evaluate" ? ["--policy", "--project-policies", "--project", "--out", "--at"] : ["--before", "--after", "--out", "--at"];
   const options = new Map<string, string>();
   for (let i = 0; i < flags.length; i += 2) {
     const key = flags[i]!;
@@ -39,18 +39,28 @@ export async function runOffline(args: readonly string[]): Promise<string> {
     options.set(key, flags[i + 1]!);
   }
   const snapshot = parseSnapshot(await readJson(input));
+  const inputs = [input];
+  const projectPath = options.get("--project-policies");
+  const projectOptions: { projectPolicies?: ProjectPolicySet } = {};
+  if (projectPath) {
+    inputs.push(projectPath);
+    projectOptions.projectPolicies = await readJson(projectPath) as ProjectPolicySet;
+  }
   if (command === "verify") {
     const path = options.get("--report");
     if (!path) throw new Error(usage);
-    const result = verifyEvaluation(snapshot, await readJson(path) as EvaluationReport);
+    const expected = await policy("--policy");
+    const result = verifyEvaluation(snapshot, await readJson(path) as EvaluationReport,
+      { ...projectOptions, ...(expected ? { policy: expected } : {}) });
     if (!result.ok) throw new Error("Verification failed: " + result.reason);
-    return "Verified snapshot, policy and replayed result.";
+    const checked = [expected && "profile policy", projectPath && "project policies"].filter(Boolean);
+    return "Verified snapshot, policy and replayed result." +
+      (checked.length ? " Matched external " + checked.join(" and ") + "." : " Used embedded policies.");
   }
   const directory = resolveRequiredPath(options.get("--out") ?? "out", "Output directory");
   const base = command === "evaluate" ? "buildmarks-report" : "buildmarks-comparison";
   const htmlPath = join(directory, base + ".html");
   const jsonPath = join(directory, base + ".json");
-  const inputs = [input];
   async function policy(key: string) {
     const path = options.get(key);
     if (!path) return undefined;
@@ -62,12 +72,19 @@ export async function runOffline(args: readonly string[]): Promise<string> {
   if (command === "history") return runHistory(input, snapshot, options, await policy("--policy"));
   const at = options.get("--at");
   const settings = at ? { now: parseInstant(at) } : {};
+  const extra: Array<{ path: string; content: string }> = [];
   let html: string;
   let result;
   if (command === "evaluate") {
     const selected = await policy("--policy");
-    result = replaySnapshot(snapshot, { ...settings, ...(selected ? { policy: selected } : {}) });
+    result = replaySnapshot(snapshot, { ...projectOptions, ...settings, ...(selected ? { policy: selected } : {}) });
     html = renderStaticReportHtml(result);
+    const projectId = options.get("--project");
+    if (projectId) {
+      const repo = result.evaluations.find(item => item.id === projectId);
+      if (!repo?.project) throw new Error("No evaluated project policy for this repository ID");
+      extra.push({ path: join(directory, "buildmarks-project.svg"), content: renderProjectPolicyCard(repo) });
+    }
   } else {
     const before = await policy("--before");
     const after = await policy("--after");
@@ -75,14 +92,16 @@ export async function runOffline(args: readonly string[]): Promise<string> {
     result = comparePolicies(snapshot, { ...settings, ...(before ? { before } : {}), after });
     html = renderPolicyComparisonHtml(result);
   }
-  for (const path of inputs) await assertInputNotReplaced(path, [htmlPath, jsonPath]);
+  const destinations = [htmlPath, jsonPath, ...extra.map(item => item.path)];
+  for (const path of inputs) await assertInputNotReplaced(path, destinations);
   if (snapshot.signalVisibility?.reportVisibility === "private-local") console.error(privateLocalPublicCommitWarning);
   await mkdir(directory, { recursive: true });
   await writeTextFilesAsSet([
+    ...extra,
     { path: htmlPath, content: html },
     { path: jsonPath, content: JSON.stringify(result, null, 2) + "\n" }
   ]);
-  return htmlPath + "\n" + jsonPath;
+  return destinations.join("\n");
 }
 
 if (isMainModule(import.meta.url)) {

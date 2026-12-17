@@ -139,6 +139,7 @@ export function renderStaticReportHtml(report: BuildmarksStaticReport, evaluatio
       <h2>Limitations</h2>
       <ul>${limitations}</ul>
     </section>
+    ${renderProjectAssessments(evaluations)}
     ${renderChecks(evaluations)}
   </main>
 </body>
@@ -223,6 +224,31 @@ function describeObservation(value: boolean | string | CodebaseShapeSignals): st
 const decisionLabels: Record<CriterionDecision["status"], string> = {
   met: "Met", unmet: "Unmet", unavailable: "Unknown", "not-applicable": "Not applicable"
 };
+
+function renderProjectAssessments(evaluations: readonly RepositoryEvaluation[]): string {
+  const tables = evaluations.map((repo, index) => {
+    const project = repo.project;
+    if (!project) return "";
+    const name = escapeHtml(repo.owner + "/" + repo.name);
+    const title = repo.trace ? `<a href="#checks-${index}">${name}</a>` : name;
+    const score = project.assessment.score === null ? "Not scored" : project.assessment.score + "/100";
+    const rows = project.dimensions.map(area => {
+      const value = area.score === null ? area.applicability === "not-applicable" ? "Not applicable" : "Unknown"
+        : area.score + "/100";
+      const cap = area.score === null ? " · Excluded from score" : area.presenceOnlyCapApplied ? " · Presence cap" : "";
+      return `<tr><th scope="row">${escapeHtml(area.label)}<small>Weight ${escapeHtml(String(area.weight))}</small></th>
+        <td>${escapeHtml(value + cap)}<small>Observed ${escapeHtml(String(area.coverage.observed))} of ${escapeHtml(String(area.coverage.expected))}</small></td>
+        <td>${area.criteria.map(id => escapeHtml(id)).join(", ")}</td></tr>`;
+    }).join("");
+    const origin = project.origin === "official" ? "Built-in" : "Custom";
+    return `<article><h3>${title} · ${escapeHtml(score)}</h3>
+      <p>${origin} policy · ${escapeHtml(project.policyId)} ${escapeHtml(project.version)} · Selected by ${escapeHtml(project.selectedBy)}</p>
+      <table><thead><tr><th>Area</th><th>Result</th><th>Checks</th></tr></thead><tbody>${rows}</tbody></table></article>`;
+  }).join("");
+  return tables ? `<section class="checks"><h2>Project policies</h2>
+    <p>These scores use project-specific checks. The profile total uses the common profile policy. Compare projects only under the same policy and version.</p>
+    ${tables}</section>` : "";
+}
 
 function renderChecks(evaluations: readonly RepositoryEvaluation[]): string {
   const links: string[] = [];

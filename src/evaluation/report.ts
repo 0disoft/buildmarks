@@ -1,3 +1,4 @@
+import { compileProjectPolicies, defaultProjectPolicies, type ProjectPolicySet, type ProjectAssessment } from "./project-policy.js";
 import { recordEvaluation, type RecordedReport, type Reproduction } from "./digest.js";
 import type { CriterionReuse } from "../scoring/assessment.js";
 import { evaluateProfile } from "../scoring/score-user.js";
@@ -16,6 +17,7 @@ export interface RepositoryEvaluation extends Omit<RepoSignalV2, "overall" | "di
   dimensions: Record<string, DimensionAssessment>;
   evidence: EvidenceRecord[];
   trace?: EvaluationTrace;
+  project?: ProjectAssessment;
 }
 export interface ProfileEvaluation extends Omit<UserSignalReportV2,
   "overall" | "dimensions" | "dimensionAssessments" | "topRepos" | "signalType" | "evidenceLedger" | "evidence" | "confidence" | "coverage"> {
@@ -30,6 +32,7 @@ export interface EvaluationReport {
   methodologyVersion: string;
   snapshotId: string;
   policy: EvaluationPolicy;
+  projectPolicies?: ProjectPolicySet;
   profile: ProfileEvaluation;
   evaluations: RepositoryEvaluation[];
   views: { featuredRepositoryIds: string[] };
@@ -38,6 +41,7 @@ export interface EvaluationReport {
 
 export interface EvaluationOptions {
   policy?: EvaluationPolicy;
+  projectPolicies?: ProjectPolicySet;
   includeTrace?: boolean;
   maxRepositories?: number;
   now?: Date;
@@ -59,6 +63,10 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
     }
   }
   const policy = options.policy ?? defaultPolicy;
+  const projectPolicies = options.projectPolicies === undefined && policy.id === defaultPolicy.id
+    ? defaultProjectPolicies : options.projectPolicies;
+  const assessProject = projectPolicies === undefined ? undefined :
+    compileProjectPolicies(projectPolicies, new Set(snapshot.repositories.map(repo => repo.id)));
   const { profile, evaluated, displayed } = evaluateProfile(input, {
     ...compilePolicy(policy),
     ...(options.now ? { now: options.now } : {}),
@@ -88,6 +96,7 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
       assessments[dimension] = assessment;
     }
     const evaluation: RepositoryEvaluation = { ...result, id, dimensions: assessments, evidence: records };
+    if (assessProject) evaluation.project = assessProject(evaluation);
     if (options.includeTrace !== false || selected.has(repository)) {
       evaluation.trace = traceEvaluation(evaluation, source, repository);
     }
@@ -128,6 +137,7 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
   return recordEvaluation(snapshot, {
     version: 2, schemaVersion: "buildmarks-report/v2", methodologyVersion: scoringMethodologyVersion,
     snapshotId: snapshot.snapshotId, policy: structuredClone(policy),
+    ...(projectPolicies ? { projectPolicies: structuredClone(projectPolicies) } : {}),
     profile: { ...summary, dimensions: dimensionAssessments, highlightIds,
       signalType: unavailable ? null : signalType, ...(!unavailable && persona ? { persona } : {}) },
     evaluations,

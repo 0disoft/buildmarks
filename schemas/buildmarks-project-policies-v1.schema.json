@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Buildmarks project policies v1",
+  "type": "object",
+  "required": [
+    "schemaVersion"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "buildmarks-project-policies/v1"
+    },
+    "policies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/policy"
+      },
+      "minItems": 0,
+      "maxItems": 32
+    },
+    "byKind": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "library": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "application": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "cli": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "documentation": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "monorepo": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "experiment": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "general": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "byRepository": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "dimension": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "weight",
+        "criteria"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "criteria": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "maintainability.tests",
+              "maintainability.ci",
+              "maintainability.changelog",
+              "maintainability.test-surface",
+              "maintainability.compact-shape",
+              "maintainability.examples",
+              "maintainability.contributing",
+              "maintainability.conduct",
+              "maintainability.security",
+              "maintainability.recent",
+              "maintainability.tests-ci",
+              "maintainability.tests-files",
+              "maintainability.release-notes",
+              "completeness.readme",
+              "completeness.usage",
+              "completeness.license",
+              "completeness.release",
+              "completeness.docs",
+              "completeness.package",
+              "completeness.readme-usage",
+              "completeness.release-package",
+              "completeness.docs-examples",
+              "usability.readme",
+              "usability.usage",
+              "usability.docs",
+              "usability.package",
+              "usability.examples",
+              "usability.docs-usage",
+              "usability.install-examples",
+              "usability.docs-examples",
+              "shipping.release",
+              "shipping.package",
+              "shipping.docs",
+              "shipping.recent",
+              "shipping.release-package",
+              "shipping.release-notes",
+              "consistency.history",
+              "consistency.recent",
+              "consistency.changelog",
+              "consistency.release",
+              "consistency.sustained",
+              "consistency.release-notes",
+              "stewardship.license",
+              "stewardship.security",
+              "stewardship.contributing",
+              "stewardship.conduct",
+              "stewardship.changelog",
+              "stewardship.recent",
+              "stewardship.community",
+              "stewardship.ownership",
+              "stewardship.release-notes"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 51,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "policy": {
+      "type": "object",
+      "required": [
+        "id",
+        "version",
+        "dimensions"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "dimensions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dimension"
+          },
+          "minItems": 1,
+          "maxItems": 16
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

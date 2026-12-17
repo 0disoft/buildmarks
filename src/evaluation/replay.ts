@@ -37,16 +37,25 @@ export type VerificationResult =
   | { ok: true }
   | { ok: false; reason: "unrecorded" | "engine" | "snapshot" | "policy" | "result" | "invalid" };
 
-export function verifyEvaluation(snapshot: ObservationSnapshot, report: EvaluationReport): VerificationResult {
+export type VerificationPolicies = Pick<EvaluationOptions, "policy" | "projectPolicies">;
+
+export function verifyEvaluation(snapshot: ObservationSnapshot, report: EvaluationReport,
+  expected: VerificationPolicies = {}): VerificationResult {
   const record = report?.reproduction;
   if (!record) return { ok: false, reason: "unrecorded" };
   if (record.engineVersion !== buildmarksVersion) return { ok: false, reason: "engine" };
   try {
     if (record.snapshotHash !== digest(snapshot)) return { ok: false, reason: "snapshot" };
-    if (record.policyHash !== digest(report.policy)) return { ok: false, reason: "policy" };
+    if (record.policyHash !== digest(report.policy) ||
+        (expected.policy !== undefined && record.policyHash !== digest(expected.policy)) ||
+        record.projectPoliciesHash !== (report.projectPolicies ? digest(report.projectPolicies) : undefined) ||
+        (expected.projectPolicies !== undefined && record.projectPoliciesHash !== digest(expected.projectPolicies))) {
+      return { ok: false, reason: "policy" };
+    }
     const { resultHash, ...settings } = record;
     if (digest({ ...report, reproduction: settings }) !== resultHash) return { ok: false, reason: "result" };
     const replay = replaySnapshot(snapshot, {
+      ...(report.projectPolicies ? { projectPolicies: report.projectPolicies } : {}),
       policy: report.policy, now: parseInstant(record.evaluatedAt),
       maxRepositories: record.maxRepositories, includeTrace: record.includeTrace
     });

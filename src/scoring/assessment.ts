@@ -165,54 +165,46 @@ function assessDimension(
     reuse.reusedDimensions.add(dimension);
     return { ...previous, coverage: { ...previous.coverage }, criteria };
   }
+  return { dimension, ...summarizeCriteria(criteria), criteria };
+}
+
+export function summarizeCriteria(criteria: readonly CriterionAssessment[]): ScoreAssessment & { presenceOnlyCapApplied: boolean } {
   const applicableCriteria = criteria.filter((criterion) => criterion.applicability !== "not-applicable");
   const observedCriteria = applicableCriteria.filter((criterion) => criterion.observed !== null);
   const coverage = makeCoverage(observedCriteria.length, applicableCriteria.length);
 
   if (applicableCriteria.length === 0) {
     return {
-      dimension,
       score: null,
       confidence: null,
       coverage,
       applicability: "not-applicable",
-      presenceOnlyCapApplied: false,
-      criteria
+      presenceOnlyCapApplied: false
     };
   }
 
   if (observedCriteria.length === 0 || coverage.ratio < minimumScoringCoverage) {
     return {
-      dimension,
       score: null,
       confidence: confidenceFromCoverage(coverage.ratio),
       coverage,
       applicability: "unavailable",
-      presenceOnlyCapApplied: false,
-      criteria
+      presenceOnlyCapApplied: false
     };
   }
 
   const pointsAvailable = observedCriteria.reduce((total, criterion) => total + criterion.pointsAvailable, 0);
   const pointsAwarded = observedCriteria.reduce((total, criterion) => total + criterion.pointsAwarded, 0);
   const rawScore = pointsAvailable === 0 ? 0 : clampScore(Math.round(pointsAwarded / pointsAvailable * 100));
-  const positiveIds = new Set(criteria.filter(criterion => criterion.observed === true).map(criterion => criterion.criterionId));
-  const hasCorroboratedPositive = definitions.some((definition) => {
-    if (definition.dimension !== dimension || definition.basis !== "corroborated") {
-      return false;
-    }
-    return positiveIds.has(definition.id);
-  });
+  const hasCorroboratedPositive = observedCriteria.some(item => item.basis === "corroborated" && item.observed);
   const presenceOnlyCapApplied = rawScore > presenceOnlyScoreCap && !hasCorroboratedPositive;
 
   return {
-    dimension,
     score: presenceOnlyCapApplied ? presenceOnlyScoreCap : rawScore,
     confidence: confidenceFromCoverage(coverage.ratio),
     coverage,
     applicability: "applicable",
-    presenceOnlyCapApplied,
-    criteria
+    presenceOnlyCapApplied
   };
 }
 

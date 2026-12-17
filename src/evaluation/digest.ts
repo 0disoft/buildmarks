@@ -10,6 +10,7 @@ export interface Reproduction {
   maxRepositories: number;
   snapshotHash: string;
   policyHash: string;
+  projectPoliciesHash?: string;
   resultHash: string;
 }
 
@@ -34,7 +35,8 @@ export function recordEvaluation(snapshot: ObservationSnapshot, report: Evaluati
     includeTrace,
     maxRepositories: report.profile.selection.displayLimit,
     snapshotHash: digest(snapshot),
-    policyHash: digest(report.policy)
+    policyHash: digest(report.policy),
+    ...(report.projectPolicies ? { projectPoliciesHash: digest(report.projectPolicies) } : {})
   };
   const resultHash = digest({ ...report, reproduction: settings });
   return { ...report, reproduction: { ...settings, resultHash } };

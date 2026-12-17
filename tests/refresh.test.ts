@@ -102,6 +102,19 @@ test("corruption, forced refresh, policy changes and clock rollback bypass cache
   }
 });
 
+test("project assignments invalidate the cache and survive a warm refresh and verification", async () => {
+  const { options } = github(1);
+  const initial = await refreshGitHub(options);
+  const projectPolicies = { schemaVersion: "buildmarks-project-policies/v1" as const,
+    byRepository: { "github:1": "developer-tool" } };
+  const changed = await refreshGitHub({ ...options, projectPolicies, cache: initial.cache });
+  expect(changed.stats.requests).toBe(6);
+  const warm = await refreshGitHub({ ...options, projectPolicies, cache: changed.cache });
+  expect(warm.stats.requests).toBe(1);
+  expect(warm.report.evaluations[0]!.project!.policyId).toBe("developer-tool");
+  expect(verifyEvaluation(warm.snapshot, warm.report, { projectPolicies })).toEqual({ ok: true });
+});
+
 test("time thresholds invalidate affected checks even with unchanged observations", async () => {
   const { options, repos } = github(1);
   const day = 24 * hour;

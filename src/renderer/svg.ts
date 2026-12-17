@@ -1,3 +1,4 @@
+import type { RepositoryEvaluation } from "../evaluation/report.js";
 import type { HistoryReport } from "../evaluation/history.js";
 import { cardDisplayPolicy, detailedCardSize } from "./layout-policy.js";
 import {
@@ -684,5 +685,45 @@ export function renderHistoryCard(report: HistoryReport, options: RenderCardOpti
   <text x="36" y="134" class="type">${escapeXml(summary)}</text>
   ${rows.map((row, index) => `<text x="36" y="${173 + index * 39}" class="${index === 1 ? "name" : "subtitle"}">${escapeXml(fitText(row, 74))}</text>`).join("\n")}
   <text x="36" y="${footerY}" class="footer">${escapeXml("Buildmarks " + brandVersion + " · Policy " + fitText(report.policy.id + " " + report.policy.version, 46))}</text>
+</svg>`;
+}
+
+export function renderProjectPolicyCard(repo: RepositoryEvaluation, options: RenderCardOptions = {}): string {
+  const project = repo.project;
+  if (!project) return renderFallbackCard("No project policy evaluation is available", options);
+  const title = repo.owner + "/" + repo.name;
+  const scope = repo.signalVisibility?.reportVisibility === "private-local" ? "Private-local" : "Public project";
+  const origin = project.origin === "official" ? "Built-in" : "Custom";
+  const policy = origin + " · " + project.policyId + " " + project.version;
+  const score = project.assessment.score === null ? "Not scored" : project.assessment.score + "/100";
+  const height = Math.max(260, 190 + project.dimensions.length * 40);
+  const rows = project.dimensions.map((area, index) => {
+    const y = 148 + index * 40;
+    const counts = area.coverage;
+    const summary = counts.expected === 0 ? "Outside project scope"
+      : counts.observed + "/" + counts.expected + " checked" +
+        (area.score === null ? " · Excluded from score" : area.presenceOnlyCapApplied ? " · Score capped" : "");
+    const value = area.score === null ? area.applicability === "not-applicable" ? "N/A" : "Unknown" : area.score + "/100";
+    const bar = area.score === null ? "" :
+      `<rect x="${barX}" y="${y - 9}" width="${barMaxWidth}" height="${barHeight}" rx="3" class="track"/>
+      <rect x="${barX}" y="${y - 9}" width="${Math.round(safeScore(area.score) * barMaxWidth / 100)}" height="${barHeight}" rx="3" class="bar-${scoreTone(area.score)}"/>`;
+    return `<text x="36" y="${y}" class="label">${escapeXml(fitCompactText(area.label, 24))}</text>
+      <text x="36" y="${y + 16}" class="metric-note">${escapeXml(summary)}</text>
+      <text x="${scoreX}" y="${y}" class="score">${escapeXml(value)}</text>${bar}`;
+  }).join("\n");
+  const coverage = project.assessment.coverage;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" class="card card-${normalizeTheme(options.theme)}" role="img" width="${cardWidth}" height="${height}" viewBox="0 0 ${cardWidth} ${height}" aria-labelledby="title desc">
+  <title id="title">${escapeXml(title)}</title>
+  <desc id="desc">${escapeXml([scope, policy, score, ...project.dimensions.map(area => area.label + " " + (area.score ?? "not scored"))].join(" · "))}</desc>
+  ${renderDefs()}
+  <style>${renderStyles()}</style>
+  <rect width="${cardWidth}" height="${height}" class="bg"/>
+  <rect x="18" y="18" width="724" height="${height - 36}" rx="14" class="panel"/>
+  <text x="36" y="58" class="subtitle">${escapeXml(fitText(policy, 72))}</text>
+  <text x="36" y="99" class="name">${escapeXml(fitText(title, 38))}</text>
+  <text x="${rightEdgeX}" y="99" class="overall">${escapeXml(score)}</text>
+  ${rows}
+  <text x="36" y="${height - 40}" class="footer">${escapeXml("Buildmarks " + brandVersion + " · " + scope + " · " + coverage.observed + "/" + coverage.expected + " checks observed")}</text>
 </svg>`;
 }

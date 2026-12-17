@@ -5,6 +5,7 @@ import { snapshotFromCollected, type RepositorySnapshot } from "../snapshot/snap
 import { repositoryObservationKeys, signalDimensions, type RepositoryObservationKey, type ScoreAssessment } from "../shared/types.js";
 import { buildmarksVersion } from "../shared/version.js";
 import { resolveEvaluationTime } from "../shared/evaluation-time.js";
+import type { ProjectPolicySet } from "../evaluation/project-policy.js";
 import { compilePolicy, defaultPolicy, type EvaluationPolicy } from "../evaluation/policy.js";
 import { digest } from "../evaluation/digest.js";
 import { evaluateWithReuse } from "../evaluation/report.js";
@@ -34,6 +35,7 @@ interface CacheData {
 export interface RefreshOptions extends CollectPublicGitHubProfileOptions {
   username: string;
   evaluationPolicy?: EvaluationPolicy;
+  projectPolicies?: ProjectPolicySet;
   /** Opaque JSON from an earlier refresh. Only use trusted local storage. */
   cache?: string;
   forceRefresh?: boolean;
@@ -73,7 +75,7 @@ function observationValues(repo: RepositorySnapshot) {
 }
 
 export async function refreshGitHub(options: RefreshOptions) {
-  const { username, cache, forceRefresh, evaluationPolicy = defaultPolicy, ...collector } = options;
+  const { username, cache, forceRefresh, projectPolicies, evaluationPolicy = defaultPolicy, ...collector } = options;
   const policy = collector.policy ?? defaultGitHubCollectorPolicy;
   if (!policy.publicOnly || policy.allowPrivateRepositories || "privateLocal" in options && options.privateLocal) {
     throw new Error("Incremental refresh supports public repositories only");
@@ -82,7 +84,7 @@ export async function refreshGitHub(options: RefreshOptions) {
   const now = resolveEvaluationTime(collector.now);
   const time = now.getTime();
   const scope = digest({ version: buildmarksVersion, account: username.trim().toLowerCase(),
-    authenticated: !!collector.token?.trim(), policy, evaluationPolicy,
+    authenticated: !!collector.token?.trim(), policy, evaluationPolicy, projectPolicies,
     maxTreeEntries: collector.maxTreeEntries, maxResponseBytes: collector.maxResponseBytes });
   const prior = forceRefresh ? undefined : readCache(cache, scope, time);
   const next: CacheData = { scope, evaluatedAt: time, entries: {} };
@@ -159,6 +161,7 @@ export async function refreshGitHub(options: RefreshOptions) {
   const sameMembers = prior && Object.keys(prior.entries).length === reuse.size &&
     Object.keys(next.entries).length === reuse.size;
   const report = evaluateWithReuse(snapshot, { policy: evaluationPolicy,
+    ...(projectPolicies !== undefined ? { projectPolicies } : {}),
     maxRepositories: policy.limits.maxRepositoriesScoredPerProfile }, reuse, sameMembers ? prior.areas : undefined);
   next.areas = report.profile.dimensions;
   for (const repo of report.evaluations) {

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "buildmarks-project-policies/v1",
+  "byKind": { "cli": "developer-tool" },
+  "byRepository": { "local:[\"example-builder\",\"usable-toolkit\"]": "toolkit" },
+  "policies": [
+    {
+      "id": "toolkit",
+      "version": "1.0.0",
+      "dimensions": [
+        {
+          "id": "first-run",
+          "label": "First run",
+          "weight": 0.4,
+          "criteria": ["usability.usage", "usability.examples", "usability.install-examples"]
+        },
+        {
+          "id": "automation",
+          "label": "Automated tests",
+          "weight": 0.35,
+          "criteria": ["maintainability.tests", "maintainability.ci", "maintainability.tests-ci"]
+        },
+        {
+          "id": "distribution",
+          "label": "Distribution",
+          "weight": 0.25,
+          "criteria": ["shipping.package", "shipping.release", "shipping.release-package"]
+        }
+      ]
+    }
+  ]
+}

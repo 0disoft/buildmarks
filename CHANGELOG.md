@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.5.0 - 2026-12-18
+
+- Add built-in project policies, per-kind and per-repository overrides and custom weighted areas. Keep the common profile score independent.
+- Include policy sources, hashes, area results and criterion references in report v2. Add project-specific HTML sections and optional SVG cards.
+- Allow verification against external profile and project policies. Replay still requires the matching engine version.
+
 ## v1.4.0 - 2026-12-18
 
 - Add opt-in incremental public collection and forced refresh to the library, artifact CLI and composite Action.

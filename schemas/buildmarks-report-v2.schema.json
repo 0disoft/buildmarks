@@ -238,6 +238,9 @@
           },
           "trace": {
             "$ref": "#/$defs/trace"
+          },
+          "project": {
+            "$ref": "#/$defs/project"
           }
         }
       }
@@ -288,6 +291,9 @@
     },
     "reproduction": {
       "$ref": "#/$defs/reproduction"
+    },
+    "projectPolicies": {
+      "$ref": "buildmarks-project-policies-v1.schema.json"
     }
   },
   "$defs": {
@@ -572,8 +578,110 @@
         "resultHash": {
           "type": "string",
           "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "projectPoliciesHash": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
         }
       }
+    },
+    "projectDimension": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/assessment"
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "label",
+            "weight",
+            "criteria",
+            "presenceOnlyCapApplied"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,63}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "weight": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "criteria": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1,
+              "maxItems": 51,
+              "uniqueItems": true
+            },
+            "presenceOnlyCapApplied": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "policyId",
+        "version",
+        "policyHash",
+        "origin",
+        "selectedBy",
+        "assessment",
+        "dimensions"
+      ],
+      "properties": {
+        "policyId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "policyHash": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "origin": {
+          "enum": [
+            "official",
+            "custom"
+          ]
+        },
+        "selectedBy": {
+          "enum": [
+            "default",
+            "kind",
+            "repository"
+          ]
+        },
+        "assessment": {
+          "$ref": "#/$defs/assessment"
+        },
+        "dimensions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/projectDimension"
+          },
+          "minItems": 1,
+          "maxItems": 16
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

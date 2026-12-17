@@ -26,7 +26,7 @@ const report = evaluateSnapshot(snapshot, { maxRepositories: 3 });
 const svg = renderUserSignalCard(report);
 ```
 
-Save the snapshot separately if you need the observations. The Action writes rendered artifacts only. The optional collector policy controls GitHub request limits. The evaluation policy selects criteria and positive weights for the six supported dimensions. Give modified policies a unique ID and version. Unknown checks and unsupported dimensions are rejected. Starting in 1.1, suggestions follow the selected criteria and only include observed, actionable failures.
+Save the snapshot separately if you need the observations. The Action writes rendered artifacts only. The optional collector policy controls GitHub request limits. The profile evaluation policy selects criteria and positive weights for the six supported dimensions. Give modified policies a unique ID and version. Unknown checks and unsupported profile dimensions are rejected. For custom project areas in 1.5 see [project policies](project-policies.md). Starting in 1.1, suggestions follow the selected criteria and only include observed, actionable failures.
 
 | Previous API or field | Version 1 |
 | --- | --- |

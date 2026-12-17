@@ -35,6 +35,10 @@ console.log(verification.ok, comparison.overall);
 
 `evaluateSnapshot` retains its current-time fallback for undated inputs. Use `replaySnapshot` for strict offline runs. For an explicit time, pass `now: new Date("2026-05-28T00:00:00Z")`.
 
+## Independent policy checks
+
+With 1.5, `verify` also accepts `--policy` and `--project-policies`. Supply trusted copies to require a match before replaying the report. Without those files, verification uses the embedded policies. See [project policies](project-policies.md). History and policy comparisons still use the common profile scoring contract.
+
 ## Reading a comparison
 
 The profile and every evaluated repository have before and after scores. A null delta means either side lacks a score. A measured zero is retained. Inspect the area weights, added and removed checks, points and cap transitions to understand the change. Points belong to each dimension, so their differences need not sum to the profile delta. Repository membership is matched by ID, independently of the displayed sample. Both evaluations omit optional traces.
