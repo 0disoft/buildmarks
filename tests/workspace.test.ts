@@ -61,6 +61,11 @@ test("workspace collects public owners once, preserves scores, replays offline a
     expect(await read("workspace-report.json")).toEqual(result);
     snapshot.repositories[0].visibility = "private";
     expect(() => analyzeWorkspace("demo", [snapshot], [])).toThrow("public");
+    const manifest = await readFile(join(root, "workspace.json"), "utf8");
+    await writeFile(path, JSON.stringify({ name: config.name, repositories: ["more/repo-121"] }));
+    await expect(run()).rejects.toThrow("No workspace source collected");
+    expect(await readFile(join(root, "workspace.json"), "utf8")).toBe(manifest);
+    expect(await read("workspace-report.json")).toEqual(result);
     paths.length = 0;
     await writeFile(path, JSON.stringify({ ...config, totalBudget: 6, accountBudget: 6 }));
     await run();

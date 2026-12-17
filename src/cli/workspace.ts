@@ -125,6 +125,10 @@ export async function runWorkspace(args: readonly string[], fetcher: GitHubColle
             } }, type, names, config.excluded, seen);
           const snapshot = snapshotFromCollected(profile);
           source.failures = missing + (profile.repositoryCollectionFailureCount ?? 0);
+          if (source.failures > 0 && snapshot.repositories.length === 0) {
+            source.status = "failed";
+            continue;
+          }
           source.status = source.failures ? "partial" : "ok";
           source.hash = digest(snapshot);
           for (const repo of snapshot.repositories) seen.add(repo.id.slice(7));
