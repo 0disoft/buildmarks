@@ -47,7 +47,7 @@ export async function activityList(base: string, now: number, json: (path: strin
 
 export async function collectActivity(repo: CollectedGitHubRepository, base: string, now: number,
   json: (path: string) => Promise<unknown>, unavailable: string[],
-  list: Awaited<ReturnType<typeof activityList>>, cache: ResponseCache) {
+  list: Awaited<ReturnType<typeof activityList>>, cache: ResponseCache, signal?: AbortSignal) {
   const owner = digest(repo.owner.toLowerCase());
   const excluded = { automation: 0, internal: 0, unknown: 0 };
   const people = new Set<string>();
@@ -111,6 +111,7 @@ export async function collectActivity(repo: CollectedGitHubRepository, base: str
         if (!pr) durations.push(Math.min(...replies) - created);
       } else if (!pr && item.state === "open" && now - created >= 30 * day) issues.longUnanswered++;
     } catch {
+      signal?.throwIfAborted();
       if (!unavailable.includes(key + ": incomplete responses")) unavailable.push(key + ": incomplete responses");
     }
   }

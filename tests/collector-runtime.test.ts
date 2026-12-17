@@ -305,6 +305,30 @@ describe("deterministic response deadlines", () => {
     expect(clock.tasks.size).toBe(0);
   });
 
+  for (const section of ["ci", "activity"]) {
+    test("total deadline during " + section + " rejects instead of publishing partial results", async () => {
+      const clock = new ManualClock();
+      const base = fakeGitHub();
+      const operation = collectPublicGitHubProfile("probe", {
+        now, collectionLevel: "deep", include: section, collectionTimeoutMilliseconds: 100,
+        runtime: { scheduleTimeout: clock.schedule },
+        fetcher: async (url, init) => {
+          const path = new URL(url).pathname;
+          if (path === "/users/probe/repos") return json([{ ...repository("one"), id: 1 }]);
+          if (path.endsWith("/issues")) return json([{ number: 1, state: "open", comments: 1,
+            created_at: now.toISOString(), user: { login: "external" }, author_association: "NONE" }]);
+          if (path.endsWith("/actions/runs") || path.endsWith("/comments")) {
+            clock.advance(100);
+            return new Promise(() => {});
+          }
+          return base(url, init);
+        }
+      });
+      await expect(operation).rejects.toMatchObject({ code: "github_collection_timeout", cause: { name: "TimeoutError" } });
+      expect(clock.tasks.size).toBe(0);
+    });
+  }
+
   test("removes the total deadline after successful collection", async () => {
     const clock = new ManualClock();
     await collectPublicGitHubProfile("probe", { now, collectionTimeoutMilliseconds: 100, runtime: { scheduleTimeout: clock.schedule }, fetcher: fakeGitHub() });

@@ -126,8 +126,8 @@ export async function collectPublicWithPlan(
       client.startDetails(budget);
       const detail = await collectDelivery(result.repositories, branches, now, level,
         path => client.fetchJson(path), path => client.fetchText(path, { accept: githubRawAccept }),
-        cacheFor ?? (() => ({})), options.include, options.signal);
-      throwIfCancelled(options.signal);
+        cacheFor ?? (() => ({})), options.include, client.collectionSignal);
+      client.assertActive();
       result.delivery = { level, budget, requests: client.requestsUsed, ...detail };
     }
     return result;
@@ -303,6 +303,10 @@ class GitHubRestClient {
     this.abortPendingRequests();
     this.callerSignal?.removeEventListener("abort", this.abortFromCaller);
     this.cancelCollectionTimeout();
+  }
+
+  get collectionSignal(): AbortSignal {
+    return this.batchAbortController.signal;
   }
 
   assertActive(): void {

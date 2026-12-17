@@ -187,7 +187,7 @@ export async function collectDelivery(repos: CollectedGitHubRepository[], branch
           const responses = cache.responses ??= {};
           for (const [id, value] of Object.entries(responses)) if (time - value.at >= 3600000) delete responses[id];
           record.activity = hit ? cache.activity!.value :
-            await collectActivity(repo, base, time, json, record.unavailable, cache.list!.items, responses);
+            await collectActivity(repo, base, time, json, record.unavailable, cache.list!.items, responses, signal);
           if (!hit && failures === record.unavailable.length) cache.activity = { at: cache.list!.at, value: record.activity };
         }
         record.observedTimes![key] = new Date(key === "activity" ? cache.list!.at : hit ? cache[key]!.at : time).toISOString();
