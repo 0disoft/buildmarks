@@ -196,3 +196,29 @@ test("indexed history reads an inclusive window, verifies older files and rebuil
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("maintenance separates the latest sample from adjacent windows and rejects unsupported cards", async () => {
+  const first = snapshot(1);
+  const middle = snapshot(8, [{ ...base, hasCi: false }]);
+  const last = snapshot(15, [base, { ...base, name: "added" }]);
+  const report = analyzeHistory([first, middle, last]);
+  const week = report.maintenance![0]!;
+  expect(week.from).toBe(middle.collectedAt!);
+  expect(week.prior).toMatchObject({ from: first.collectedAt, to: middle.collectedAt, intervals: 1 });
+  expect(week.newlyObserved).toBe(1);
+  expect(week.resolved).toBeGreaterThan(0);
+  expect(renderHistoryHtml(report).match(/Open unanswered/g)).toHaveLength(1);
+  expect(renderHistoryHtml(report)).toContain("Previous window");
+  expect(() => renderHistoryCard(analyzeHistory([last]), { maintenanceDays: 7 })).toThrow("interval");
+  const root = await mkdtemp(join(tmpdir(), "buildmarks-maintenance-"));
+  try {
+    const input = join(root, "latest.json");
+    const previous = join(root, "previous.json");
+    await writeFile(input, JSON.stringify(last));
+    await writeFile(previous, JSON.stringify(middle));
+    await runBuildmarks(["history", input, "--previous", previous, "--out", root, "--maintenance-card", "7d"]);
+    expect(await readFile(join(root, "buildmarks-history.svg"), "utf8")).toContain("Last 7 days");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

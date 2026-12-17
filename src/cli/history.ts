@@ -48,6 +48,8 @@ export async function runHistory(input: string, snapshot: ObservationSnapshot, o
   if (!!previous === !!store) throw new Error("Choose either --previous or --store");
   if (!snapshot.collectedAt) throw new Error("History requires dated snapshots");
   const time = parseInstant(snapshot.collectedAt).getTime();
+  const card = options.get("--maintenance-card");
+  if (card !== undefined && card !== "7d" && card !== "30d") throw new Error("Use --maintenance-card 7d or 30d");
   const since = options.get("--since");
   const verify = options.has("--verify-store");
   if (previous && (since !== undefined || verify)) throw new Error("--since and --verify-store require --store");
@@ -83,7 +85,7 @@ export async function runHistory(input: string, snapshot: ObservationSnapshot, o
     const destinations = archive ? [...outputs, archive] : outputs;
     if (cachePath) destinations.push(cachePath, indexPath);
     for (const path of inputs) await assertInputNotReplaced(path, destinations);
-    const contents = [renderHistoryHtml(result), JSON.stringify(result, null, 2) + "\n", renderHistoryCard(result)];
+    const contents = [renderHistoryHtml(result), JSON.stringify(result, null, 2) + "\n", renderHistoryCard(result, card ? { maintenanceDays: card === "7d" ? 7 : 30 } : {})];
     if (archive) contents.push(JSON.stringify(snapshot, null, 2) + "\n");
     if (updated) {
       const data = { scope, entries };

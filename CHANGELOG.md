@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.16.0 - 2026-12-18
+
+- Add report tabs, URL filters, collection quality summaries and project details loaded on selection.
+- Keep static tables for offline reading and support a separate evidence page with `--split-html`.
+- Separate the latest collaboration sample from period changes and offer 7-day and 30-day maintenance cards.
+
 ## v1.15.0 - 2026-12-18
 
 - Reuse unchanged checks and profile dimensions when simulating additions.

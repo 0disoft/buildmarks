@@ -25,11 +25,11 @@ Usage: buildmarks <command> [options]
   refresh [username]    Generate snapshot, profile card and HTML/JSON reports
   evaluate [snapshot]   Evaluate offline [--demo] [--project id] [--at ISO]
   compare [snapshot]    Compare policies [--before file] --after file [--at ISO]
-  history [snapshot]    Track changes [--previous file | --store directory] [--since 90d] [--verify-store]
+  history [snapshot]    Track changes [--previous file | --store directory] [--since 90d] [--verify-store] [--maintenance-card 7d|30d]
   simulate [snapshot]   Preview --repo id --add ci,tests [--at ISO] without writing files
   verify [snapshot]     Replay and verify [--report file] [--detailed]
 
-Evaluate and refresh: --report-mode full|standard|summary|archive
+Evaluate and refresh: --report-mode full|standard|summary|archive, --split-html
 Settings: --config file, --out directory, --policy file, --project-policies file
 Card: --layout compact|detailed, --theme auto|dark|light
 Scheduling: --include ci,releases,activity,pulls,changelog --budget-mode balanced --resume
@@ -58,7 +58,7 @@ async function live(settings: CommandSettings, fetcher?: GitHubCollectorFetch) {
   }
   const policies = await readPolicies(settings);
   const result = await renderGitHubArtifacts(username, join(output, "buildmarks.svg"), output, {
-    ...options, ...settings.card, saveSnapshot: true, exportMode: settings.exportMode, refreshMode: settings.mode,
+    ...options, ...settings.card, saveSnapshot: true, splitHtml: settings.flags.has("split-html"), historyLink: settings.autoHistory, exportMode: settings.exportMode, refreshMode: settings.mode,
     ...(policies.policy ? { evaluationPolicy: policies.policy } : {}),
     ...(policies.projectPolicies ? { projectPolicies: policies.projectPolicies } : {})
   });
@@ -119,6 +119,7 @@ export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCol
   const offline = [command === "compare" ? "compare-policies" : command, input];
   if (command === "verify") offline.push("--report", flags.get("report") ?? join(output, "buildmarks-report.json"));
   else offline.push("--out", output);
+  if (flags.has("split-html")) offline.push("--split-html");
   if (flags.has("detailed")) offline.push("--detailed");
   if (command === "history") {
     offline.push(...historyArgs(settings));
@@ -126,7 +127,7 @@ export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCol
     if (flags.has("verify-store")) offline.push("--verify-store");
   }
   for (const [key, path] of files) offline.push("--" + key, path);
-  for (const key of ["before-projects", "after-projects", "before", "after", "at", "project", "report-mode"]) {
+  for (const key of ["maintenance-card", "before-projects", "after-projects", "before", "after", "at", "project", "report-mode"]) {
     const value = flags.get(key);
     if (value) offline.push("--" + key, value);
   }

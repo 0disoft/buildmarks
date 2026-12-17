@@ -662,14 +662,22 @@ function normalizeTheme(value: unknown): "auto" | "dark" | "light" {
   return value === "dark" || value === "light" || value === "auto" ? value : "auto";
 }
 
-export function renderHistoryCard(report: HistoryReport, options: RenderCardOptions = {}): string {
+export function renderHistoryCard(report: HistoryReport, options: RenderCardOptions & { maintenanceDays?: 7 | 30 } = {}): string {
+  const window = report.maintenance?.find(item => item.days === options.maintenanceDays);
+  if (options.maintenanceDays && !window?.from) throw new Error("Maintenance cards require a public history interval in the selected window");
   const latest = report.intervals.at(-1);
   const date = report.points.at(-1)!.collectedAt.slice(0, 10);
-  const period = latest ? latest.from.slice(0, 10) + " → " + date : date;
+  const period = window ? window.from!.slice(0, 10) + " → " + date : latest ? latest.from.slice(0, 10) + " → " + date : date;
   const scope = report.visibility === "private-local" ? "Private-local · public matches only" : "Public projects";
-  const summary = !latest ? "Baseline recorded" : latest.overall.delta === null ? "No comparable scores"
+  const summary = window ? "Maintenance · Last " + window.days + " days" : !latest ? "Baseline recorded" : latest.overall.delta === null ? "No comparable scores"
     : `${latest.overall.before} → ${latest.overall.after}  (${latest.overall.delta > 0 ? "+" : ""}${latest.overall.delta})`;
-  const rows = latest ? [
+  const rows = window ? [
+    window.intervals + " intervals · " + window.newlyObserved + " newly observed projects",
+    window.resolved + " resolved · " + window.regressed + " regressed",
+    "Maintained checks " + window.maintained,
+    "CI recoveries " + (window.ciRecovered ?? "unknown") + " · Stable releases " + (window.stableReleases ?? "unknown"),
+    "Latest sample · Unanswered 30+ days " + (window.longUnanswered ?? "unknown")
+  ] : latest ? [
     `Score comparison: ${latest.comparableCount} of ${latest.projects.length} matched public projects`,
     `All matches · ${latest.resolved} resolved · ${latest.regressed} regressed`,
     `${latest.timeChanges} time-related checks · ${latest.newlyObserved.length} newly observed · ${latest.noLongerObserved.length} no longer observed`,

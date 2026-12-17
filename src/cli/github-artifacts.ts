@@ -1,3 +1,4 @@
+import { renderStaticReportHtml, renderEvidencePage } from "../reporter/static-report.js";
 import { exportReport, reportMode, type ReportMode } from "../evaluation/export.js";
 import { refreshGitHub } from "../collector/refresh.js";
 import { profileFromSnapshot } from "../snapshot/snapshot.js";
@@ -10,7 +11,6 @@ import { assertSufficientEvidence } from "./collection-outcome";
 import {
   evaluateSnapshot,
   renderFallbackCard,
-  renderStaticReportHtml,
   renderUserSignalCard,
   type CollectPublicGitHubProfileOptions,
   type EvaluationPolicy, type ProjectPolicySet, type RenderCardOptions
@@ -21,6 +21,8 @@ import { collectGitHubRenderInput, fallbackReportOutputs, githubRefreshFailureMe
 export interface RenderGitHubArtifactsOptions extends CollectPublicGitHubProfileOptions, RenderFileOptions, RenderCardOptions {
   privateLocal?: boolean;
   saveSnapshot?: boolean;
+  splitHtml?: boolean;
+  historyLink?: boolean;
   exportMode?: ReportMode;
   evaluationPolicy?: EvaluationPolicy;
   projectPolicies?: ProjectPolicySet;
@@ -65,6 +67,8 @@ export async function renderGitHubArtifacts(
   const cachePath = join(resolvedReportDirectory, ".buildmarks-cache.json");
   const snapshotPath = join(resolvedReportDirectory, "buildmarks-snapshot.json");
   const paths = [resolvedSvgPath, htmlPath, jsonPath];
+  const evidencePath = join(resolvedReportDirectory, "buildmarks-evidence.html");
+  if (options.splitHtml) paths.push(evidencePath);
   if (incremental) paths.push(cachePath);
   if (incremental || options.saveSnapshot) paths.push(snapshotPath);
   const destinations = { svgPath: resolvedSvgPath, reportDirectory: resolvedReportDirectory, htmlPath, jsonPath };
@@ -99,10 +103,11 @@ export async function renderGitHubArtifacts(
         if (options.saveSnapshot) extra.push({ path: snapshotPath, content: JSON.stringify(snapshot, null, 2) + "\n" });
         assertSufficientEvidence(profile, report.profile);
       }
+      if (options.splitHtml) extra.push({ path: evidencePath, content: renderEvidencePage(report) });
       await writeTextFilesAsSet([
         ...extra,
         { path: resolvedSvgPath, content: renderUserSignalCard(report, lockedOptions) },
-        { path: htmlPath, content: renderStaticReportHtml(report) },
+        { path: htmlPath, content: renderStaticReportHtml(report, [], options.historyLink, options.splitHtml) },
         { path: jsonPath, content: `${JSON.stringify(exportReport(report, mode), null, mode === "full" ? 2 : 0)}\n` }
       ], undefined, lockedOptions);
       return { ok: true, username: report.profile.username, ...destinations, ...(stats ? { stats } : {}), fallback: false };

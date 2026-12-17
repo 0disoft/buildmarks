@@ -12,16 +12,16 @@ const commands = {
   plan: ["username", "out", "mode", "token"],
   doctor: ["username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode"],
   collect: ["username", "out", "token", "private-local"],
-  refresh: ["resume", "report-mode", "username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode", "no-history"],
-  evaluate: ["report-mode", "out", "layout", "theme", "policy", "project-policies", "project", "at", "demo"],
+  refresh: ["split-html", "resume", "report-mode", "username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode", "no-history"],
+  evaluate: ["split-html", "report-mode", "out", "layout", "theme", "policy", "project-policies", "project", "at", "demo"],
   compare: ["before-projects", "after-projects", "out", "before", "after", "at"],
-  history: ["since", "verify-store", "project-policies", "out", "previous", "store", "policy"],
+  history: ["maintenance-card", "since", "verify-store", "project-policies", "out", "previous", "store", "policy"],
   simulate: ["repo", "add", "out", "policy", "project-policies", "at"],
   verify: ["detailed", "out", "report", "policy", "project-policies"]
 };
 
 type Command = keyof typeof commands;
-const switches = new Set(["verify-store", "resume", "detailed", "no-workflow", "private-local", "no-history", "demo"]);
+const switches = new Set(["split-html", "verify-store", "resume", "detailed", "no-workflow", "private-local", "no-history", "demo"]);
 const fields = ["include", "budgetMode", "collectionLevel", "maxDetailRequests", "username", "output", "card", "refresh", "history", "historyDirectory",
   "policy", "projectPolicies", "assignments", ...numericGitHubOptions.values()];
 

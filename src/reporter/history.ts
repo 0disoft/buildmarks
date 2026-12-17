@@ -42,13 +42,16 @@ function renderInterval(interval: Interval): string {
 }
 
 export function renderHistoryHtml(report: HistoryReport): string {
-  const summaries = report.maintenance?.map(period => `<article class="item">
+  const latest = report.maintenance?.[0];
+  const summaries = report.maintenance?.filter(period => period.intervals).map(period => `<article class="item">
     <h3>Last ${format(period.days)} days</h3>
-    <p>${format(period.repositories)} repositories · ${format(period.intervals)} complete intervals</p>
+    <p>${escapeHtml(period.from!)} → ${escapeHtml(period.asOf)} · ${format(period.intervals)} complete intervals</p>
+    <p>Newly observed projects ${format(period.newlyObserved)} · Checks maintained against time decay ${format(period.maintained)}</p>
     <p>Resolved checks ${format(period.resolved)} · Regressions ${format(period.regressed)}</p>
     <p>CI recoveries ${format(period.ciRecovered)} of ${format(period.ciCompared)} compared · Stable releases observed ${format(period.stableReleases)}</p>
-    <p>Latest sample · Open unanswered for 30+ days ${format(period.longUnanswered)} of ${format(period.checkedIssues)} issues checked</p>
-    <p>Projects with missing or incomplete detail ${format(period.unavailable)}</p></article>`).join("");
+    ${period.prior ? `<p>Previous window · ${escapeHtml(period.prior.from)} → ${escapeHtml(period.prior.to)}
+      · ${period.prior.intervals} intervals</p><p>Change in resolved checks ${format(period.resolved! - period.prior.resolved, true)}
+      · Change in regressions ${format(period.regressed! - period.prior.regressed, true)}</p>` : ""}</article>`).join("");
   const rows = report.points.map(point => `<tr><th scope="row">${escapeHtml(point.collectedAt)}</th>
     <td>Score ${format(point.score)}</td><td>Reviewed ${point.selection.evaluatedCount}</td>
     <td>Missed ${point.selection.missedCount}</td><td>Private ${point.privateCount}</td></tr>`).join("");
@@ -63,6 +66,9 @@ export function renderHistoryHtml(report: HistoryReport): string {
     <p>Changes in access, scanning limits or collection failures can change which projects appear. Missing projects are not assumed deleted.</p>
     ${local ? "<p>Imported local projects are matched by owner and name. Renames cannot be confirmed.</p>" : ""}
     </header>
+    ${latest ? `<section><h2>Latest sample</h2><p>${escapeHtml(latest.asOf)} · ${format(latest.repositories)} repositories</p>
+      <p>Open unanswered for 30+ days ${format(latest.longUnanswered)} of ${format(latest.checkedIssues)} issues checked</p>
+      <p>Projects with missing or incomplete detail ${format(latest.unavailable)}</p></section>` : ""}
     ${summaries ? `<section><h2>Maintenance</h2><div class="grid">${summaries}</div></section>` : ""}
     <section><h2>Snapshots</h2><table><tbody>${rows}</tbody></table></section>
     ${report.intervals.length ? report.intervals.slice().reverse().map(renderInterval).join("") :

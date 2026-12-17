@@ -61,11 +61,50 @@ export function createStaticReport(
   };
 }
 
+function renderQuality(report: EvaluationReport) {
+  const { evaluatedCount, attemptedCount, eligibleCount } = report.profile.selection;
+  const delivery = report.delivery;
+  const totals = [`Reviewed ${evaluatedCount} / ${Math.max(attemptedCount, eligibleCount)}`];
+  const gaps: string[] = [];
+  if (delivery) {
+    const runs = delivery.repositories.filter(item => item.ci?.latestConclusion);
+    totals.push(runs.length ? "Latest CI success " + runs.filter(item => item.ci?.latestConclusion === "success").length +
+      " / " + runs.length : "No completed CI runs", "Extra requests " + delivery.requests + " / " + delivery.budget);
+    let stale = 0;
+    const byId = new Map(report.evaluations.map((repo, index) => [repo.id, { repo, index }]));
+    for (const item of delivery.repositories) {
+      const match = byId.get(item.repositoryId);
+      const warnings: string[] = [];
+      for (const [key, value] of Object.entries(item.measurements ?? {})) {
+        if (value.lastSuccessAt && Date.parse(value.lastSuccessAt) < Date.parse(report.profile.generatedAt) - 86400000) {
+          stale++;
+          warnings.push(key + " over 24h old");
+        }
+        if (value.state === "observed" || value.state === "empty") continue;
+        const reason = value.state === "not-applicable" ? "not collected or inapplicable" :
+          value.state === "unavailable" ? "unavailable" : value.state;
+        warnings.push(key + " " + reason);
+      }
+      if (item.unavailable.length) warnings.push(...item.unavailable);
+      if (warnings.length && match) {
+        const name = escapeHtml(match.repo.owner + "/" + match.repo.name);
+        gaps.push(`<li><a href="#${match.repo.trace ? "checks-" + match.index : "projects"}">${name}</a> ${escapeHtml(warnings.join(" · "))}</li>`);
+      }
+    }
+    totals.push(stale + " observations over 24h old");
+  } else totals.push("CI and release details not collected");
+  return `<div class="quality">${totals.map(value => "<strong>" + escapeHtml(value) + "</strong>").join("")}</div>
+    ${gaps.length ? '<a href="#quality">Review collection gaps (' + gaps.length + ' projects)</a>' : ""}
+    ${gaps.length ? '<section id="quality" class="checks"><h2>Collection gaps</h2><ul>' + gaps.join("") + "</ul></section>" : ""}`;
+}
+
 function renderDelivery(report: EvaluationReport) {
   const delivery = report.delivery;
   if (!delivery) return "";
+  const indices = new Map(report.evaluations.map((repo, index) => [repo.id, index]));
+  const collaboration: string[] = [];
   const rows = delivery.repositories.map(record => {
-    const index = report.evaluations.findIndex(repo => repo.id === record.repositoryId);
+    const index = indices.get(record.repositoryId) ?? -1;
     const repo = report.evaluations[index];
     const ci = record.ci;
     const release = record.releases;
@@ -86,11 +125,8 @@ function renderDelivery(report: EvaluationReport) {
       release.stable + " stable, " + release.prereleases + " prereleases" + (release.sampleLimited ? " (sample)" : "") +
       " · Latest stable " + (release.latestStableAt ?? "none") + " · Notes " + notes(release.hasNotes) +
       " · Assets " + notes(release.hasAssets) + " · Changelog match " + notes(record.changelogMatch);
-    const gaps = record.unavailable.length ? "Unavailable · " + record.unavailable.join(", ") : "";
-    return `<article data-repo="${index}"><h3>${escapeHtml(repo ? repo.owner + "/" + repo.name : record.repositoryId)}</h3>
-      <p>CI configuration ${record.configured ? "found" : "not detected"} · ${escapeHtml(checks)}</p>
-      <p>${escapeHtml(published)}</p>
-      ${release ? "<p>Stable release intervals over 365 days · " + escapeHtml(intervals) + "</p>" : ""}
+    const title = escapeHtml(repo ? repo.owner + "/" + repo.name : record.repositoryId);
+    if (activity || pulls) collaboration.push(`<article data-repo="${index}"><h3>${title}</h3>
       ${pulls ? "<p>Merged pull requests · " + escapeHtml(pulls.mergedPulls + " of " + pulls.closedPulls + " closed") + "</p>" : ""}
       ${activity ? `<h4>Public collaboration</h4>
         <p>${escapeHtml(activity.sampledItems + " items updated in 90 days" + (activity.sampleLimited ? " (limited sample)" : ""))}</p>
@@ -100,6 +136,12 @@ function renderDelivery(report: EvaluationReport) {
         <p>${escapeHtml(sample("Pull requests", activity.pulls))}</p>
         <p>${escapeHtml("External PR authors " + activity.pulls.externalContributors + " · Reviewed " +
           (activity.pulls.checked ? activity.pulls.reviewed : "unknown") + " · Contribution guide " + (activity.pulls.contributionGuide ? "found" : "not detected"))}</p>` : ""}
+      </article>`);
+    const gaps = record.unavailable.length ? "Unavailable · " + record.unavailable.join(", ") : "";
+    return `<article data-repo="${index}"><h3>${escapeHtml(repo ? repo.owner + "/" + repo.name : record.repositoryId)}</h3>
+      <p>CI configuration ${record.configured ? "found" : "not detected"} · ${escapeHtml(checks)}</p>
+      <p>${escapeHtml(published)}</p>
+      ${release ? "<p>Stable release intervals over 365 days · " + escapeHtml(intervals) + "</p>" : ""}
       ${record.measurements ? "<p>" + escapeHtml(Object.entries(record.measurements).map(([key, value]) =>
         key + " · " + value.state + (value.sampleSize === null ? "" : " (" + value.sampleSize + ")")).join(" / ")) + "</p>" : ""}
       ${gaps ? "<p>" + escapeHtml(gaps) + "</p>" : ""}
@@ -107,10 +149,12 @@ function renderDelivery(report: EvaluationReport) {
   }).join("");
   return `<section class="checks" id="delivery"><h2>Actions and releases</h2>
     <p>${escapeHtml(delivery.level + " · " + delivery.requests + " additional requests of " + delivery.budget +
-      " · " + delivery.cacheHits + " cached projects")} · Does not affect scores</p>${rows}</section>`;
+      " · " + delivery.cacheHits + " cached projects")} · Does not affect scores</p>${rows}</section>
+    <section class="checks" id="collaboration"><h2>Collaboration</h2>
+    ${collaboration.join("") || "<p>No collaboration sample collected.</p>"}</section>`;
 }
 
-function explorer(report: EvaluationReport) {
+function explorer(report: EvaluationReport, historyLink: boolean) {
   const featured = new Set(report.views.featuredRepositoryIds);
   const indices = new Map(report.evaluations.map((repo, index) => [repo.id, index]));
   const counts = new Map<string, number>();
@@ -144,10 +188,12 @@ function explorer(report: EvaluationReport) {
       <td>${checked}% checked</td><td>${count} improvements</td></tr>`;
   }).join("");
   const kinds = [...new Set(report.evaluations.map(repo => repo.repositoryKind.kind))].sort();
-  const hasTrace = report.evaluations.some(repo => repo.trace);
   return {
-    projects: `<nav class="navigation" aria-label="Report"><a href="#overview">Overview</a><a href="#projects">Projects</a>
-      ${report.delivery ? '<a href="#delivery">Actions and releases</a>' : ""}<a href="#improvements">Improvements</a>${hasTrace ? '<a href="#checks">Evidence</a>' : ""}</nav>
+    navigation: `<nav class="navigation" aria-label="Report"><a href="#overview">Overview</a><a href="#projects">Projects</a>
+      <a href="#improvements">Improvements</a>
+      ${report.delivery ? '<a href="#delivery">CI &amp; Releases</a><a href="#collaboration">Collaboration</a>' : ""}
+      ${historyLink ? '<a href="buildmarks-history.html">History</a>' : ""}</nav>`,
+    projects: `
       <section class="checks" id="projects"><h2>Projects</h2>
       <form id="filters" hidden>
         <label>Project<input type="search" name="query" placeholder="Search name or ID"></label>
@@ -165,13 +211,26 @@ function explorer(report: EvaluationReport) {
   };
 }
 
-// This script only reads escaped DOM attributes. Report values never enter executable code.
+// With scripting disabled noscript contains the original static, escaped tables.
+// With scripting enabled the browser keeps them as text until a project is selected.
+function renderDetails(evaluations: readonly RepositoryEvaluation[]) {
+  return renderChecks(evaluations) + renderProjectAssessments(evaluations);
+}
+
 const explorerScript = `<script type="text/javascript">
 (() => {
   const form = document.getElementById("filters");
   const body = document.querySelector("#projects tbody");
-  const rows = Array.from(body.rows);
+  const rows = Array.from(body?.rows || []);
   const related = document.querySelectorAll("#improvements [data-repo], article[data-repo]");
+  const tabs = document.querySelectorAll(".navigation a[href^='#']");
+  const sections = document.querySelectorAll("main > section, main > header");
+  const sources = new Map();
+  for (const node of document.querySelectorAll("noscript[data-detail], noscript[data-policy]")) {
+    const id = node.dataset.detail ?? node.dataset.policy;
+    if (!sources.has(id)) sources.set(id, {});
+    sources.get(id)[node.dataset.detail ? "checks" : "policy"] = node;
+  }
   function filter() {
     const values = Object.fromEntries(new FormData(form));
     const visible = new Set();
@@ -191,31 +250,80 @@ const explorerScript = `<script type="text/javascript">
     for (const item of related) item.hidden = !visible.has(item.dataset.repo);
     form.querySelector("output").textContent = visible.size + " of " + rows.length + " projects";
     document.getElementById("no-actions").hidden = !!document.querySelector("#improvements tr[data-repo]:not([hidden])");
-    focusProject();
   }
-  function focusProject() {
-    const target = document.getElementById(location.hash.slice(1));
-    const selected = target?.closest("article[data-repo]");
-    for (const article of document.querySelectorAll("article[data-repo]")) {
-      const row = rows.find(row => row.dataset.repo === article.dataset.repo);
-      article.hidden = selected ? article.dataset.repo !== selected.dataset.repo : row?.hidden ?? false;
+  function route() {
+    const hash = location.hash.slice(1);
+    const match = /^checks?-([0-9]+)(?:-|$)/.exec(hash);
+    const source = match && sources.get(match[1]);
+    const tab = source ? "projects" : ["projects","improvements","delivery","collaboration"].includes(hash) ? hash : "overview";
+    for (const link of tabs) {
+      if (link.hash === "#" + tab) link.setAttribute("aria-current","page");
+      else link.removeAttribute("aria-current");
     }
-    if (selected) target.scrollIntoView();
+    for (const section of sections) {
+      if (section.id === "checks" || section.id === "policies") section.hidden = !!form && !source;
+      else section.hidden = (section.id || "overview") !== tab;
+    }
+    for (const key of ["checks","policy"]) {
+      const detail = document.getElementById("selected-" + key);
+      if (detail) detail.innerHTML = source?.[key]?.textContent || "";
+    }
+    const target = document.getElementById(hash);
+    const back = document.querySelector('#selected-checks a[href^="buildmarks-report.html"]');
+    if (back) back.search = location.search;
+    if (source && target?.matches("tr")) target.classList.add("selected");
+    if (source || hash === "quality") target?.scrollIntoView();
+    else window.scrollTo(0,0);
   }
-  form.hidden = false;
-  form.addEventListener("input", filter);
-  form.addEventListener("reset", () => setTimeout(filter, 0));
-  form.addEventListener("submit", event => event.preventDefault());
-  window.addEventListener("hashchange", focusProject);
-  filter();
+  if (form) {
+    const params = new URLSearchParams(location.search);
+    for (const field of form.querySelectorAll("[name]")) {
+      const value = params.get(field.name);
+      if (value && (!field.options || Array.from(field.options).some(option => option.value === value))) field.value = value;
+    }
+    function update() {
+      filter();
+      const url = new URL(location.href);
+      for (const [key,value] of new FormData(form)) {
+        if (value && !(key === "sort" && value === "name")) url.searchParams.set(key,value);
+        else url.searchParams.delete(key);
+      }
+      url.hash = "projects";
+      history.replaceState(null,"",url);
+      for (const link of document.querySelectorAll('a[href^="buildmarks-evidence.html"]')) {
+        link.search = url.search;
+      }
+      route();
+    }
+    form.hidden = false;
+    form.addEventListener("input", update);
+    form.addEventListener("reset", () => setTimeout(update,0));
+    form.addEventListener("submit", event => event.preventDefault());
+    filter();
+  }
+  for (const link of document.querySelectorAll('a[href^="buildmarks-evidence.html"], a[href^="buildmarks-report.html"]')) {
+    link.search = location.search;
+  }
+  window.addEventListener("hashchange", route);
+  route();
 })();
 </script>`;
 
-export function renderStaticReportHtml(input: BuildmarksStaticReport | EvaluationReport, evaluations: readonly RepositoryEvaluation[] = []): string {
+export function renderEvidencePage(report: EvaluationReport) {
+  const details = renderDetails(report.evaluations).replaceAll('href="#projects"', 'href="buildmarks-report.html#projects"');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Project evidence</title>${reportStyles}</head><body><main>
+    <a href="buildmarks-report.html#projects">Projects</a>
+    ${report.profile.signalVisibility?.privateRepositoriesIncluded ? escapeHtml(privateLocalPublicCommitWarning) : ""}
+    ${details}</main>${explorerScript}</body></html>`;
+}
+
+export function renderStaticReportHtml(input: BuildmarksStaticReport | EvaluationReport, evaluations: readonly RepositoryEvaluation[] = [], historyLink = false, split = false): string {
   const profile = "evaluations" in input ? reportView(input) : input.profile;
   const report = { profile, gaps: input.gaps, repositories: "evaluations" in input ? profile.topRepos : input.repositories };
   if ("evaluations" in input) evaluations = input.evaluations;
-  const browse = "evaluations" in input && evaluations.length ? explorer(input) : undefined;
+  const browse = "evaluations" in input && evaluations.length ? explorer(input, historyLink) : undefined;
   const hasInsufficientEvidence = report.profile.evidenceStatus === "insufficient";
   const persona = resolveProfilePersona(report.profile);
   const scopeSummary = report.profile.signalVisibility?.privateRepositoriesIncluded === true
@@ -249,7 +357,7 @@ export function renderStaticReportHtml(input: BuildmarksStaticReport | Evaluatio
     ? `<p class="warning">${escapeHtml(privateLocalPublicCommitWarning)}</p>`
     : "";
 
-  return `<!doctype html>
+  const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -259,6 +367,7 @@ export function renderStaticReportHtml(input: BuildmarksStaticReport | Evaluatio
 </head>
 <body>
   <main>
+    ${browse?.navigation ?? ""}
     <header id="overview">
       <p class="muted">Buildmarks static report</p>
       <h1>${escapeHtml(report.profile.username)}</h1>
@@ -267,6 +376,7 @@ export function renderStaticReportHtml(input: BuildmarksStaticReport | Evaluatio
       ${persona === undefined ? "" : `<p>${escapeHtml(persona.description)}</p>`}
       <p class="muted">${escapeHtml(reviewSummary(report.profile))}</p>
       ${renderMeasurement(profile.assessment?.measurement)}
+      ${"evaluations" in input ? renderQuality(input) : ""}
       ${privateLocalWarning}
       <p class="muted">Generated ${escapeHtml(report.profile.generatedAt)}</p>
     </header>
@@ -298,12 +408,12 @@ export function renderStaticReportHtml(input: BuildmarksStaticReport | Evaluatio
       <ul>${limitations}</ul>
     </section>
     ${"evaluations" in input ? renderDelivery(input) : ""}
-    ${renderProjectAssessments(evaluations)}
-    ${renderChecks(evaluations)}
+    ${split ? "" : renderDetails(evaluations)}
   </main>
   ${browse ? explorerScript : ""}
 </body>
 </html>`;
+  return split ? html.replaceAll('href="#check', 'href="buildmarks-evidence.html#check') : html;
 }
 
 function renderDimension(report: ProfileView, dimension: SignalDimension): string {
@@ -409,12 +519,12 @@ function renderProjectAssessments(evaluations: readonly RepositoryEvaluation[]):
         <td>${area.criteria.map(id => escapeHtml(id)).join(", ")}</td></tr>`;
     }).join("");
     const origin = project.origin === "official" ? "Built-in" : "Custom";
-    return `<article data-repo="${index}"><h3>${title} · ${escapeHtml(score)}</h3>
+    return `<noscript data-policy="${index}"><article data-repo="${index}"><h3>${title} · ${escapeHtml(score)}</h3>
       ${renderMeasurement(project.assessment.measurement)}
       <p>${origin} policy · ${escapeHtml(project.policyId)} ${escapeHtml(project.version)} · Selected by ${escapeHtml(project.selectedBy)}</p>
-      <table><thead><tr><th>Area</th><th>Result</th><th>Checks</th></tr></thead><tbody>${rows}</tbody></table></article>`;
+      <table><thead><tr><th>Area</th><th>Result</th><th>Checks</th></tr></thead><tbody>${rows}</tbody></table></article></noscript>`;
   }).join("");
-  return tables ? `<section class="checks"><h2>Project policies</h2>
+  return tables ? `<section class="checks" id="policies"><div id="selected-policy"></div><h2>Project policies</h2>
     <p>These scores use project-specific checks. The profile total uses the common profile policy. Compare projects only under the same policy and version.</p>
     ${tables}</section>` : "";
 }
@@ -455,12 +565,12 @@ function renderChecks(evaluations: readonly RepositoryEvaluation[]): string {
       tables.push(`<table><caption>${dimensionLabels[dimension]} · ${escapeHtml(score + cap)}</caption>
         <thead><tr><th>Condition</th><th>Result</th><th>Observations</th></tr></thead><tbody>${rows}</tbody></table>`);
     }
-    projects.push(`<article data-repo="${index}" id="${anchor}"><h3>${title} · ${escapeHtml(repo.repositoryKind.kind)}</h3>${tables.join("")}
-      <a href="#projects">Back to projects</a></article>`);
+    projects.push(`<noscript data-detail="${index}"><article data-repo="${index}" id="${anchor}"><h3>${title} · ${escapeHtml(repo.repositoryKind.kind)}</h3>${tables.join("")}
+      <a href="#projects">Back to projects</a></article></noscript>`);
   }
   if (!projects.length) return "";
   return `<section class="checks" id="checks"><h2>Project checks</h2>
-    <nav aria-label="Reviewed projects">${links.join("")}</nav>${projects.join("")}</section>`;
+    <nav aria-label="Reviewed projects">${links.join("")}</nav>${projects.join("")}<div id="selected-checks"></div></section>`;
 }
 
 export const reportStyles = `<style>
@@ -476,6 +586,7 @@ export const reportStyles = `<style>
       --rule: 1px solid var(--border);
       --section-space: 1.5rem;
       --control-radius: 0.4rem;
+      --quality-width: 12rem;
       --control-text: 0.9rem;
     }
     @media (prefers-color-scheme: dark) {
@@ -545,6 +656,10 @@ export const reportStyles = `<style>
       border-radius: inherit;
     }
     [hidden] { display: none !important; }
+    .quality { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--quality-width)), 1fr)); gap: var(--cell-padding); }
+    .quality strong { border: var(--rule); border-radius: var(--control-radius); padding: var(--cell-padding); }
+    .navigation a[aria-current], .checks tr.selected { border-color: var(--accent); background: var(--bg); text-decoration: underline; }
+    #filters label, #filters input, #filters select { min-width: 0; max-width: 100%; box-sizing: border-box; }
     .navigation, #filters { display: flex; flex-wrap: wrap; gap: var(--cell-padding); align-items: end; margin-bottom: var(--section-space); }
     #filters label { display: grid; font-size: var(--control-text); }
     #filters input, #filters select, #filters button, .navigation a, .checks a {

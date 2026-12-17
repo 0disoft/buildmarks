@@ -137,6 +137,12 @@ function maintenance(days: number, ordered: { snapshot: ObservationSnapshot; tim
   const latest = ordered.at(-1)!;
   const cutoff = latest.time - days * 86400000;
   const periods = intervals.filter(item => Date.parse(item.from) >= cutoff);
+  const previous = intervals.filter(item => Date.parse(item.from) >= cutoff - days * 86400000 && Date.parse(item.to) <= cutoff);
+  const prior = periods.length && previous.length ? {
+    from: previous[0]!.from, to: previous.at(-1)!.to, intervals: previous.length,
+    resolved: previous.reduce((n, item) => n + item.resolved, 0),
+    regressed: previous.reduce((n, item) => n + item.regressed, 0)
+  } : null;
   const recovered = new Set<string>();
   const compared = new Set<string>();
   const releases = new Set<string>();
@@ -165,6 +171,10 @@ function maintenance(days: number, ordered: { snapshot: ObservationSnapshot; tim
   const count = latest.snapshot.repositories.length;
   return {
     days, asOf: latest.snapshot.collectedAt!, repositories: count, intervals: periods.length,
+    from: periods[0]?.from ?? null, prior,
+    newlyObserved: periods.length ? periods.reduce((n, item) => n + item.newlyObserved.length, 0) : null,
+    maintained: periods.length ? periods.reduce((n, item) => n + item.projects.reduce((total, project) =>
+      total + project.checks.filter(check => check.kind === "maintained").length, 0), 0) : null,
     resolved: periods.length ? periods.reduce((n, item) => n + item.resolved, 0) : null,
     regressed: periods.length ? periods.reduce((n, item) => n + item.regressed, 0) : null,
     ciCompared: compared.size, ciRecovered: compared.size ? recovered.size : null,

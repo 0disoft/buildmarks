@@ -1,10 +1,11 @@
+import { renderStaticReportHtml, renderEvidencePage } from "../reporter/static-report.js";
 import { compileProjectPolicies } from "../evaluation/project-policy.js";
 import { defaultPolicy } from "../evaluation/policy.js";
 import { exportReport, reportMode } from "../evaluation/export.js";
 import { runHistory } from "./history.js";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { comparePolicies, importLegacyProfile, parseSnapshot, renderProjectPolicyCard, renderPolicyComparisonHtml, renderStaticReportHtml,
+import { comparePolicies, importLegacyProfile, parseSnapshot, renderProjectPolicyCard, renderPolicyComparisonHtml,
   replaySnapshot, renderUserSignalCard, verifyEvaluation, verifyEvaluationDetailed, type RenderCardOptions, type EvaluationPolicy, type ProjectPolicySet, type EvaluationReport } from "../index.js";
 import { parseInstant } from "../evaluation/replay.js";
 import { isMissingOptionValue } from "./args.js";
@@ -12,9 +13,9 @@ import { assertInputNotReplaced } from "./input-output.js";
 import { resolveRequiredPath, writeTextFilesAsSet } from "./write-output.js";
 import { privateLocalPublicCommitWarning } from "../shared/private-local-warning.js";
 
-const usage = `evaluate <snapshot.json> [--policy file] [--project-policies file] [--project id] [--at ISO] [--out directory]
+const usage = `evaluate <snapshot.json> [--split-html] [--policy file] [--project-policies file] [--project id] [--at ISO] [--out directory]
 compare-policies <snapshot.json> [--before file] --after file [--at ISO] [--out directory]
-history <snapshot.json> (--previous file | --store directory) [--since 90d] [--verify-store] [--policy file] [--out directory]
+history <snapshot.json> (--previous file | --store directory) [--since 90d] [--verify-store] [--maintenance-card 7d|30d] [--policy file] [--out directory]
 verify <snapshot.json> --report file [--policy file] [--project-policies file]`;
 
 export async function readJson(path: string): Promise<unknown> {
@@ -45,14 +46,14 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
   }
   const detailed = command === "verify" && flags.at(-1) === "--detailed";
   if (detailed) flags.pop();
-  const allowed = command === "history" ? ["--since", "--project-policies", "--store", "--previous", "--policy", "--out"] :
+  const allowed = command === "history" ? ["--maintenance-card", "--since", "--project-policies", "--store", "--previous", "--policy", "--out"] :
     command === "verify" ? ["--report", "--policy", "--project-policies"] :
     command === "evaluate" ? ["--report-mode", "--policy", "--project-policies", "--project", "--out", "--at"] : ["--before-projects", "--after-projects", "--before", "--after", "--out", "--at"];
   if (allowed.includes("--project-policies")) allowed.push("--assignments");
   const options = new Map<string, string>();
   for (let i = 0; i < flags.length;) {
     const key = flags[i]!;
-    if (command === "history" && key === "--verify-store" && !options.has(key)) {
+    if (((command === "history" && key === "--verify-store") || (command === "evaluate" && key === "--split-html")) && !options.has(key)) {
       options.set(key, "true");
       i++;
       continue;
@@ -114,7 +115,9 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
   if (command === "evaluate") {
     const selected = await policy("--policy");
     result = replaySnapshot(snapshot, { ...projectOptions, ...settings, ...(selected ? { policy: selected } : {}) });
-    html = renderStaticReportHtml(result);
+    const split = options.has("--split-html");
+    html = renderStaticReportHtml(result, [], false, split);
+    if (split) extra.push({ path: join(directory, "buildmarks-evidence.html"), content: renderEvidencePage(result) });
     if (demo) extra.push({ path: join(directory, "buildmarks-snapshot.json"), content: JSON.stringify(snapshot, null, 2) + "\n" });
     if (card) extra.push({ path: join(directory, "buildmarks.svg"), content: renderUserSignalCard(result, card) });
     const projectId = options.get("--project");
