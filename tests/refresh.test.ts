@@ -487,6 +487,11 @@ test("action refresh retains unchanged cards and publishes current report record
     expect(second.changed).toBe(false);
     expect((await stat(svg)).mtimeMs).toBe(modified);
     expect((await read()).snapshotId).not.toBe(before.snapshotId);
+    const html = join(root, "buildmarks-report.html");
+    await rm(html);
+    const restored = await runAction(env, options.fetcher);
+    expect(restored).toMatchObject({ changed: true, "report-changed": true, "card-changed": false });
+    expect(await readFile(html, "utf8")).toContain("<!doctype html>");
     data.ci = true;
     expect((await runAction(env, options.fetcher))["report-changed"]).toBe(true);
     expect(await readFile(env.GITHUB_OUTPUT, "utf8")).toContain("changed=false");
