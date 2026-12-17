@@ -9,17 +9,10 @@ import { scoreSnapshot, scoreDetails, type EvaluationOptions } from "./report.js
 import { replayTime } from "./replay.js";
 import { suggestions, traceEvaluation } from "./trace.js";
 
-export function simulateImprovements(snapshot: ObservationSnapshot, repositoryId: string,
-  additions: readonly string[], options: EvaluationOptions = {}) {
-  if (!additions.length || new Set(additions).size !== additions.length) throw new Error("Specify distinct additions");
-  const baseline = scoreSnapshot(snapshot, { ...options, now: replayTime(snapshot, options) });
-  const target = baseline.evaluated.find(item => baseline.snapshots.get(item.input)!.id === repositoryId);
-  if (!target) throw new Error("Unknown or unevaluated repository ID");
-  const original = scoreDetails(repositoryId, target.scored, target.input, baseline);
-  const source = baseline.snapshots.get(target.input)!;
-  const candidate = structuredClone(source);
+export function applyAdditions(candidate: ObservationSnapshot["repositories"][number],
+  original: import("../shared/types.js").RepositoryInput, additions: readonly string[]) {
   const observations = candidate.observations;
-  const input = { ...target.input };
+  const input = { ...original };
   const changed = new Set<RepositoryObservationKey>();
   const changes = [];
   for (const action of additions) {
@@ -41,6 +34,19 @@ export function simulateImprovements(snapshot: ObservationSnapshot, repositoryId
     Object.assign(input, { [fields[key]]: true });
     item.value = true;
   }
+  return { input, changes, changed };
+}
+
+export function simulateImprovements(snapshot: ObservationSnapshot, repositoryId: string,
+  additions: readonly string[], options: EvaluationOptions = {}) {
+  if (!additions.length || new Set(additions).size !== additions.length) throw new Error("Specify distinct additions");
+  const baseline = scoreSnapshot(snapshot, { ...options, now: replayTime(snapshot, options) });
+  const target = baseline.evaluated.find(item => baseline.snapshots.get(item.input)!.id === repositoryId);
+  if (!target) throw new Error("Unknown or unevaluated repository ID");
+  const original = scoreDetails(repositoryId, target.scored, target.input, baseline);
+  const source = baseline.snapshots.get(target.input)!;
+  const candidate = structuredClone(source);
+  const { input, changes, changed } = applyAdditions(candidate, target.input, additions);
   // A kind change can affect applicability even for checks with unchanged observations.
   const reuse: CriterionReuse | undefined = resolveRepositoryKind(input).kind === original.repositoryKind.kind ? {
     previous: original.dimensions, changed, reused: 0, reusedDimensions: new Set(),
@@ -53,8 +59,8 @@ export function simulateImprovements(snapshot: ObservationSnapshot, repositoryId
     [key, baseline.profile.dimensionAssessments[key]]));
   const evaluated = baseline.evaluated.map(item => item === target ? { input, scored } : item);
   const simulated = assessProfile(evaluated, baseline.collection, baseline.scoring.weights, areas);
-  const decisions = new Map(traceEvaluation(original, source, target.input).decisions.map(d => [d.criterionId, d.status]));
-  const changedCriteria = traceEvaluation(updated, candidate, input).decisions
+  const decisions = new Map(traceEvaluation(original, source, target.input, baseline.scoring.now).decisions.map(d => [d.criterionId, d.status]));
+  const changedCriteria = traceEvaluation(updated, candidate, input, baseline.scoring.now).decisions
     .filter(d => decisions.get(d.criterionId) !== d.status)
     .map(d => ({ criterionId: d.criterionId, before: decisions.get(d.criterionId), after: d.status }));
   function difference(before: number | null, after: number | null) {

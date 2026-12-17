@@ -1,6 +1,6 @@
 # Buildmarks CLI
 
-Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.16.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
+Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.17.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
 
 ## First run
 
@@ -67,6 +67,20 @@ Replace the ID with the one under the project name. Supply an optional snapshot 
 Supported additions are `readme`, `license`, `usageGuide`, `ci`, `tests`, `changelog`, `contributing`, `codeOfConduct`, `securityPolicy`, `releases`, `demoOrDocs`, `packageArtifact` and `examples`. Missing observations cannot be assumed false. Examples require measured file counts. Adding an existing signal has no effect.
 
 The report's optional `improvements` array groups measured failures by repository ID and action. Each delta estimates the common repository score change for one addition. A null delta means scores cannot be compared. Related checks can require several additions, so individual estimates do not add up to the combined change. Ranking uses delta, then the number of newly met checks, then estimated effort. Effort is a heuristic. The existing `gaps` field remains the featured summary.
+
+## Improvement plans
+
+```sh
+buildmarks improve before.json --limit 5 --goal maintainability --save plan.json
+buildmarks improve before.json --repo github:123 --effort medium --target 85
+buildmarks improve after.json --check plan.json --previous before.json --save review.json
+```
+
+Keep the original dated snapshot before collecting again. Without a path the command reads the configured snapshot. Output is JSON on stdout. Only `--save` writes a file. Keep private plans and reviews in private storage.
+
+The default limit is five actions (1–50). Effort is a ceiling of low, medium or high. The goal filters by scoring area. A target from 0 to 100 uses the common repository score with `--repo`, otherwise the profile score. The planner rechecks up to 24 leading candidates per step. It recommends a combination without guaranteeing an optimum. Individual estimates refer to the baseline. Use `forecast` for combined results.
+
+Review requires the original snapshot and a later one for the same account and visibility. An observed addition is partial when some linked conditions are still unmet. Missing evidence and private matches are unavailable. The review uses the saved policies, aligns evaluation times and suppresses incomparable deltas when scope changes. Supply revised policies to see their effect separately. Observed changes can include unrelated work. Checksums detect accidental edits and cannot authenticate a plan.
 
 ## Report modes and history reuse
 

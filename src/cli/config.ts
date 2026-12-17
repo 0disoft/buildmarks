@@ -16,6 +16,7 @@ const commands = {
   evaluate: ["split-html", "report-mode", "out", "layout", "theme", "policy", "project-policies", "project", "at", "demo"],
   compare: ["before-projects", "after-projects", "out", "before", "after", "at"],
   history: ["maintenance-card", "since", "verify-store", "project-policies", "out", "previous", "store", "policy"],
+  improve: ["repo", "limit", "target", "goal", "effort", "save", "check", "previous", "out", "policy", "project-policies"],
   simulate: ["repo", "add", "out", "policy", "project-policies", "at"],
   verify: ["detailed", "out", "report", "policy", "project-policies"]
 };

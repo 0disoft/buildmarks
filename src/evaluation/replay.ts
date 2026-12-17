@@ -1,7 +1,7 @@
 import { replayCompatibility, priorResultHash } from "./compatibility.js";
 import { buildmarksVersion } from "../shared/version.js";
 import type { ObservationSnapshot } from "../snapshot/snapshot.js";
-import { evaluateSnapshot, type EvaluationOptions, type EvaluationReport } from "./report.js";
+import { evaluateWithReuse, evaluateSnapshot, type EvaluationOptions, type EvaluationReport } from "./report.js";
 import { digest, type RecordedReport } from "./digest.js";
 
 export function parseInstant(value: string): Date {
@@ -74,11 +74,13 @@ export function verifyEvaluationDetailed(snapshot: ObservationSnapshot, report: 
     if (digest({ ...report, reproduction: settings }) !== resultHash) return { status: "mismatch", reason: "result" };
     const compatibility = replayCompatibility(report, record.engineVersion);
     if (compatibility === "incompatible" || compatibility === "integrity-only") return { status: compatibility };
-    const replay = replaySnapshot(snapshot, {
+    const options = {
       ...(report.projectPolicies ? { projectPolicies: report.projectPolicies } : {}),
       policy: report.policy, now: parseInstant(record.evaluatedAt),
       maxRepositories: record.maxRepositories, includeTrace: record.includeTrace
-    });
+    };
+    const replay = compatibility === "current" ? replaySnapshot(snapshot, options)
+      : evaluateWithReuse(snapshot, { ...options, now: replayTime(snapshot, options) }, undefined, undefined, true);
     if (compatibility === "current") {
       return replay.reproduction.resultHash === resultHash
         ? { status: "verified" } : { status: "mismatch", reason: "result" };

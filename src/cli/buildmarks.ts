@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { planImprovements, reviewImprovements, type ImprovementPlan, type PlanOptions } from "../evaluation/plan.js";
+import { assertInputNotReplaced } from "./input-output.js";
 import { runPolicy } from "./policy-command.js";
 import { planRefresh } from "../collector/refresh.js";
 import { mkdir, readFile } from "node:fs/promises";
@@ -26,6 +28,8 @@ Usage: buildmarks <command> [options]
   evaluate [snapshot]   Evaluate offline [--demo] [--project id] [--at ISO]
   compare [snapshot]    Compare policies [--before file] --after file [--at ISO]
   history [snapshot]    Track changes [--previous file | --store directory] [--since 90d] [--verify-store] [--maintenance-card 7d|30d]
+  improve [snapshot]    Plan [--repo id] [--limit n] [--effort low|medium|high] [--goal area] [--target n]
+                        [--save file] or review --check plan.json --previous baseline.json
   simulate [snapshot]   Preview --repo id --add ci,tests [--at ISO] without writing files
   verify [snapshot]     Replay and verify [--report file] [--detailed]
 
@@ -98,6 +102,38 @@ export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCol
     return JSON.stringify(planRefresh({ username: settings.username ?? "", cache, policy: settings.collector,
       ...(settings.token ? { token: settings.token } : {}), ...(settings.include ? { include: settings.include } : {}),
       collectionLevel: settings.detail.level, maxDetailRequests: settings.detail.budget }), null, 2);
+  }
+  if (command === "improve") {
+    const snapshot = parseSnapshot(await readJson(settings.input));
+    if (snapshot.signalVisibility?.reportVisibility === "private-local") console.error(privateLocalPublicCommitWarning);
+    const policies = await readPolicies(settings);
+    const check = flags.get("check");
+    const previous = flags.get("previous");
+    const save = flags.get("save");
+    const filters: PlanOptions = {};
+    for (const key of ["limit", "target"] as const) {
+      const value = flags.get(key);
+      if (value === undefined) continue;
+      if (!/^\d+$/.test(value)) throw new Error("Expected integer --" + key);
+      filters[key] = Number(value);
+    }
+    if (flags.has("repo")) filters.repositoryId = flags.get("repo")!;
+    if (flags.has("goal")) filters.goal = flags.get("goal") as NonNullable<PlanOptions["goal"]>;
+    if (flags.has("effort")) filters.effort = flags.get("effort") as NonNullable<PlanOptions["effort"]>;
+    if (!!check !== !!previous || (check && Object.keys(filters).length)) {
+      throw new Error("Review requires --check and --previous without planning filters");
+    }
+    const result = check && previous
+      ? reviewImprovements(await readJson(check) as ImprovementPlan, parseSnapshot(await readJson(previous)), snapshot, policies)
+      : planImprovements(snapshot, filters, policies);
+    const json = JSON.stringify(result, null, 2);
+    if (save) {
+      for (const path of [settings.input, settings.configPath, ...files.values(), previous, check]) {
+        if (path) await assertInputNotReplaced(path, [save]);
+      }
+      await writeTextFilesAsSet([{ path: save, content: json + "\n" }]);
+    }
+    return json;
   }
   if (command === "simulate") {
     const id = flags.get("repo");

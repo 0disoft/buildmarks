@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.17.0 - 2026-12-18
+
+- Include project-only checks and separate common and project estimates in suggestions.
+- Add offline improvement plans with effort, area, target and task limits. Recalculate the combined forecast after each selection.
+- Compare saved plans with later observations and separate time, coverage and policy changes. Preserve detailed replay through 1.16.0.
+
 ## v1.16.0 - 2026-12-18
 
 - Add report tabs, URL filters, collection quality summaries and project details loaded on selection.

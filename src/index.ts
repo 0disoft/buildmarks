@@ -2,6 +2,7 @@ export type { ObservationStatus, MeasurementState } from "./collector/measuremen
 export type { ActivitySummary } from "./collector/activity.js";
 export type { CollectionLevel, DeliveryReport, DeliveryRecord } from "./collector/delivery.js";
 export { exportReport, type ReportMode } from "./evaluation/export.js";
+export { planImprovements, reviewImprovements, type ImprovementPlan, type PlanOptions } from "./evaluation/plan.js";
 export { simulateImprovements } from "./evaluation/simulation.js";
 export type { Improvement } from "./evaluation/improvements.js";
 import { collectPublicGitHubProfile, collectOwnerSuppliedGitHubProfile,

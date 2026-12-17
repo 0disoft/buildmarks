@@ -1,7 +1,7 @@
 import { measured } from "./measurement.js";
 import { aggregateScoreAssessments, assessCriterion, summarizeCriteria } from "../scoring/assessment.js";
 import { methodologyCriteria } from "../scoring/methodology-v2.js";
-import { repositoryKinds, type RepositoryInput, type RepositoryKind, type ScoreAssessment } from "../shared/types.js";
+import { repositoryKinds, type CriterionAssessment, type RepositoryInput, type RepositoryKind, type ScoreAssessment } from "../shared/types.js";
 import { digest } from "./digest.js";
 import type { RepositoryEvaluation } from "./report.js";
 
@@ -126,7 +126,7 @@ export function compileProjectPolicies(set: ProjectPolicySet, repositoryIds: Rea
     if (!policies.has(id)) throw new Error("Unknown project policy assignment");
   }
   const hashes = new Map([...policies].map(([id, policy]) => [id, digest(policy)]));
-  return (repo: RepositoryEvaluation, input: RepositoryInput, now: Date): ProjectAssessment => {
+  return (repo: RepositoryEvaluation, input: RepositoryInput, now: Date, extra?: CriterionAssessment[]): ProjectAssessment => {
     const kind = repo.repositoryKind.kind;
     const id = repositories.get(repo.id) ?? kinds.get(kind) ?? defaults[kind];
     const policy = policies.get(id)!;
@@ -137,7 +137,10 @@ export function compileProjectPolicies(set: ProjectPolicySet, repositoryIds: Rea
         const item = criteria.get(key);
         if (item) return item;
         const definition = methodologyCriteria.find(rule => rule.id === key)!;
-        return assessCriterion(input, repo.repositoryKind, now, repo.name, definition, unavailable);
+        const check = assessCriterion(input, repo.repositoryKind, now, repo.name, definition, unavailable);
+        criteria.set(key, check);
+        extra?.push(check);
+        return check;
       });
       return { ...dimension, criteria: [...dimension.criteria], ...summarizeCriteria(selected) };
     });

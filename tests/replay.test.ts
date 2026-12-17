@@ -161,6 +161,7 @@ test("historical releases reproduce their original hashes on the shared fixture"
         if (repo.project) delete repo.project.assessment.measurement;
       }
     }
+    for (const action of report.improvements ?? []) delete action.projectDelta;
     report.reproduction = reproduction;
     expect(verifyEvaluationDetailed(snapshot, report)).toEqual({ status: "equivalent" });
     expect(verifyEvaluation(snapshot, report)).toEqual({ ok: false, reason: "engine" });

@@ -163,11 +163,13 @@ function explorer(report: EvaluationReport, historyLink: boolean) {
     if (index === undefined) return "";
     const repo = report.evaluations[index]!;
     counts.set(repo.id, (counts.get(repo.id) ?? 0) + 1);
+    const project = action.projectDelta === undefined ? "" : " · Project " +
+      (action.projectDelta === null ? "not scored" : (action.projectDelta > 0 ? "+" : "") + action.projectDelta);
     const links = action.criterionIds.map(id => repo.trace
       ? `<a href="#check-${index}-${escapeHtml(id)}">${escapeHtml(id)}</a>` : escapeHtml(id)).join(" ");
     const delta = action.delta === null ? "Not scored" : (action.delta > 0 ? "+" : "") + action.delta;
     return `<tr data-repo="${index}"><th>${escapeHtml(repo.name)}<small>Add ${escapeHtml(action.label)}</small></th>
-      <td>${escapeHtml(String(delta))} <small>${action.changedCriteria.length} checks changed · ${escapeHtml(action.effort)} effort</small></td>
+      <td>Common ${escapeHtml(String(delta) + project)} <small>${action.changedCriteria.length} checks changed · ${escapeHtml(action.effort)} effort</small></td>
       <td>${links}</td></tr>`;
   }).join("");
   const rows = report.evaluations.map((repo, index) => {
@@ -175,6 +177,9 @@ function explorer(report: EvaluationReport, historyLink: boolean) {
       const status = c.applicability === "not-applicable" ? "not-applicable" : c.observed === null ? "unavailable" : c.observed ? "met" : "unmet";
       return area + "/" + status;
     }));
+    for (const decision of repo.trace?.decisions ?? []) {
+      checks.push(decision.criterionId.split(".")[0] + "/" + decision.status);
+    }
     const name = escapeHtml(repo.owner + "/" + repo.name);
     const score = repo.assessment.score;
     const checked = Math.round(repo.assessment.coverage.ratio * 100);
@@ -564,6 +569,12 @@ function renderChecks(evaluations: readonly RepositoryEvaluation[]): string {
       const cap = assessment.presenceOnlyCapApplied ? " · Limited by the presence-only scoring cap" : "";
       tables.push(`<table><caption>${dimensionLabels[dimension]} · ${escapeHtml(score + cap)}</caption>
         <thead><tr><th>Condition</th><th>Result</th><th>Observations</th></tr></thead><tbody>${rows}</tbody></table>`);
+    }
+    const common = new Set(Object.values(repo.dimensions).flatMap(area => area.criteria.map(check => check.criterionId)));
+    for (const decision of trace.decisions) {
+      if (common.has(decision.criterionId)) continue;
+      tables.push(`<p id="check-${index}-${escapeHtml(decision.criterionId)}">Project only · ${escapeHtml(decision.condition)}
+        · ${decisionLabels[decision.status]} · ${escapeHtml(decision.reason)}</p>`);
     }
     projects.push(`<noscript data-detail="${index}"><article data-repo="${index}" id="${anchor}"><h3>${title} · ${escapeHtml(repo.repositoryKind.kind)}</h3>${tables.join("")}
       <a href="#projects">Back to projects</a></article></noscript>`);

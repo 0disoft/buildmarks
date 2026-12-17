@@ -92,7 +92,7 @@ export function scoreDetails(id: string, scored: RepoSignalV2, input: Repository
 }
 
 export function evaluateWithReuse(snapshot: ObservationSnapshot, options: EvaluationOptions,
-  cached?: ReadonlyMap<string, CriterionReuse>, priorAreas?: Record<string, ScoreAssessment>): RecordedReport {
+  cached?: ReadonlyMap<string, CriterionReuse>, priorAreas?: Record<string, ScoreAssessment>, legacyActions = false): RecordedReport {
   const { profile, evaluated, displayed, snapshots, policy, projectPolicies, assessProject, scoring } =
     scoreSnapshot(snapshot, options, cached, priorAreas);
   function withScope(score: ScoreAssessment, areas: Record<string, ScoreAssessment>, provisional = false) {
@@ -123,8 +123,8 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
     }
     const evaluation: RepositoryEvaluation = { ...result, id, assessment: withScope(result.assessment, assessments), dimensions: assessments, evidence: records };
     if (assessProject) evaluation.project = assessProject(evaluation, repository, scoring.now);
-    evaluation.trace = traceEvaluation(evaluation, source, repository);
-    improvements.push(...repositoryImprovements(evaluation, repository, scoring));
+    evaluation.trace = traceEvaluation(evaluation, source, repository, legacyActions ? undefined : scoring.now);
+    improvements.push(...repositoryImprovements(evaluation, repository, scoring, legacyActions ? undefined : assessProject));
     return evaluation;
   });
   const byId = new Map(evaluations.map(item => [item.id, item]));

@@ -1,3 +1,4 @@
+import { assessCriterion } from "../scoring/assessment.js";
 import { methodologyCriteria, type CriterionDefinition } from "../scoring/methodology-v2.js";
 import { buildGapLimitations } from "../scoring/gaps.js";
 import { codebaseShapePolicy as shape } from "../shared/evidence-policy.js";
@@ -61,28 +62,36 @@ function describeFailure(keys: readonly RepositoryObservationKey[], observations
 }
 
 export function traceEvaluation(result: RepositoryEvaluation, snapshot: RepositorySnapshot,
-  input: RepositoryInput): EvaluationTrace {
+  input: RepositoryInput, now?: Date): EvaluationTrace {
   const observations: EvaluationTrace["observations"] = {};
   const decisions: CriterionDecision[] = [];
-  for (const dimension of signalDimensions) {
-    for (const criterion of result.dimensions[dimension]!.criteria) {
-      if (criterion.applicability !== "not-applicable") {
-        for (const key of definitions.get(criterion.criterionId)!.observations) {
-          if (observations[key]) continue;
-          const item = snapshot.observations[key];
-          // Only copy validated fields. Private free-text reasons can contain paths or names.
-          if (item.state !== "observed") {
-            observations[key] = { state: item.state, reason: input.visibility === "private"
-              ? "Private observation not available" : item.reason };
-          } else {
-            const value = key === "codebaseShape" ? { ...input.codebaseShape! } : item.value;
-            Object.assign(observations, { [key]: { state: "observed", sourceId: item.sourceId,
-              observedAt: item.observedAt === null ? null : new Date(item.observedAt).toISOString(), value } });
-          }
+  const criteria = signalDimensions.flatMap(dimension => result.dimensions[dimension]!.criteria);
+  if (now && result.project) {
+    const seen = new Set(criteria.map(item => item.criterionId));
+    const unavailable = new Set(input.unavailableObservations);
+    for (const id of result.project.dimensions.flatMap(area => area.criteria)) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      criteria.push(assessCriterion(input, result.repositoryKind, now, result.name, definitions.get(id)!, unavailable));
+    }
+  }
+  for (const criterion of criteria) {
+    if (criterion.applicability !== "not-applicable") {
+      for (const key of definitions.get(criterion.criterionId)!.observations) {
+        if (observations[key]) continue;
+        const item = snapshot.observations[key];
+        // Only copy validated fields. Private free-text reasons can contain paths or names.
+        if (item.state !== "observed") {
+          observations[key] = { state: item.state, reason: input.visibility === "private"
+            ? "Private observation not available" : item.reason };
+        } else {
+          const value = key === "codebaseShape" ? { ...input.codebaseShape! } : item.value;
+          Object.assign(observations, { [key]: { state: "observed", sourceId: item.sourceId,
+            observedAt: item.observedAt === null ? null : new Date(item.observedAt).toISOString(), value } });
         }
       }
-      decisions.push(explain(criterion, result.repositoryKind.kind, observations));
     }
+    decisions.push(explain(criterion, result.repositoryKind.kind, observations));
   }
   return { observations, decisions };
 }
