@@ -2,13 +2,14 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildmarksVersion, collectGitHubSnapshot, type GitHubCollectorFetch } from "../index.js";
+import { buildmarksVersion, collectGitHubSnapshot, parseSnapshot, simulateImprovements, type GitHubCollectorFetch } from "../index.js";
 import { privateLocalPublicCommitWarning } from "../shared/private-local-warning.js";
 import { resolveCommand, type CommandSettings } from "./config.js";
 import { initProject, doctor, checkDestinations, readPolicies } from "./setup.js";
 import { isMainModule } from "./main.js";
 import { renderGitHubArtifacts } from "./github-artifacts.js";
-import { runOffline } from "./offline-command.js";
+import { parseInstant } from "../evaluation/replay.js";
+import { readJson, runOffline } from "./offline-command.js";
 import { writeTextFilesAsSet } from "./write-output.js";
 
 const help = `Buildmarks ${buildmarksVersion}
@@ -21,6 +22,7 @@ Usage: buildmarks <command> [options]
   evaluate [snapshot]   Evaluate offline [--demo] [--project id] [--at ISO]
   compare [snapshot]    Compare policies [--before file] --after file [--at ISO]
   history [snapshot]    Track changes [--previous file | --store directory]
+  simulate [snapshot]   Preview --repo id --add ci,tests [--at ISO] without writing files
   verify [snapshot]     Replay and verify [--report file] [--detailed]
 
 Settings: --config file, --out directory, --policy file, --project-policies file
@@ -76,6 +78,17 @@ export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCol
   const settings = await resolveCommand(args);
   const { command, output, flags, files } = settings;
   if (command === "init") return initProject(settings);
+  if (command === "simulate") {
+    const id = flags.get("repo");
+    const additions = flags.get("add");
+    if (!id || !additions) throw new Error("Expected --repo id --add ci,tests");
+    const snapshot = parseSnapshot(await readJson(settings.input));
+    if (snapshot.signalVisibility?.reportVisibility === "private-local") console.error(privateLocalPublicCommitWarning);
+    const at = flags.get("at");
+    return JSON.stringify(simulateImprovements(snapshot, id, additions.split(",").map(key => key.trim()), {
+      ...await readPolicies(settings), ...(at ? { now: parseInstant(at) } : {})
+    }), null, 2);
+  }
   if (command !== "verify") await checkDestinations(settings);
   if (command === "doctor") return doctor(settings);
   if (command === "collect" || command === "refresh") return live(settings, fetcher);

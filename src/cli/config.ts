@@ -12,6 +12,7 @@ const commands = {
   evaluate: ["out", "layout", "theme", "policy", "project-policies", "project", "at", "demo"],
   compare: ["out", "before", "after", "at"],
   history: ["out", "previous", "store", "policy"],
+  simulate: ["repo", "add", "out", "policy", "project-policies", "at"],
   verify: ["detailed", "out", "report", "policy", "project-policies"]
 };
 

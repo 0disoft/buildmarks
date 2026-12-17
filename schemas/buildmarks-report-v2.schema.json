@@ -261,6 +261,22 @@
         }
       }
     },
+    "improvements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repositoryId", "action", "label", "effort", "criterionIds", "changedCriteria", "delta"],
+        "properties": {
+          "repositoryId": { "type": "string" },
+          "action": { "type": "string" },
+          "label": { "type": "string" },
+          "effort": { "enum": ["low", "medium", "high"] },
+          "criterionIds": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+          "changedCriteria": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+          "delta": { "type": ["integer", "null"], "minimum": -100, "maximum": 100 }
+        }
+      }
+    },
     "gaps": {
       "type": "object",
       "required": [

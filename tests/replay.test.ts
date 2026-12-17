@@ -134,6 +134,7 @@ test("detailed verification separates integrity, compatibility and semantic repl
   expect(check()).toEqual({ status: "incompatible" });
   report.methodologyVersion = methodology;
   report.reproduction.engineVersion = "1.6.0";
+  delete report.improvements;
   delete report.profile.assessment.measurement;
   for (const repo of report.evaluations) {
     delete repo.assessment.measurement;

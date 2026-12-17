@@ -72,7 +72,7 @@ export function verifyEvaluationDetailed(snapshot: ObservationSnapshot, report: 
       return { status: "incompatible" };
     }
     const sameEngine = record.engineVersion === buildmarksVersion;
-    if (!sameEngine && record.engineVersion !== "1.6.0") return { status: "integrity-only" };
+    if (!sameEngine && !["1.6.0", "1.7.0"].includes(record.engineVersion)) return { status: "integrity-only" };
     const replay = replaySnapshot(snapshot, {
       ...(report.projectPolicies ? { projectPolicies: report.projectPolicies } : {}),
       policy: report.policy, now: parseInstant(record.evaluatedAt),
@@ -82,11 +82,14 @@ export function verifyEvaluationDetailed(snapshot: ObservationSnapshot, report: 
       return replay.reproduction.resultHash === resultHash
         ? { status: "verified" } : { status: "mismatch", reason: "result" };
     }
-    // Recreate the 1.6 envelope from the fresh replay. Never strip fields from the supplied report.
-    delete replay.profile.assessment.measurement;
-    for (const repo of replay.evaluations) {
-      delete repo.assessment.measurement;
-      if (repo.project) delete repo.project.assessment.measurement;
+    // Only project the fresh replay to the previous envelope.
+    delete replay.improvements;
+    if (record.engineVersion === "1.6.0") {
+      delete replay.profile.assessment.measurement;
+      for (const repo of replay.evaluations) {
+        delete repo.assessment.measurement;
+        if (repo.project) delete repo.project.assessment.measurement;
+      }
     }
     const { resultHash: currentHash, ...current } = replay.reproduction;
     const prior = { ...replay, reproduction: { ...current, engineVersion: record.engineVersion } };

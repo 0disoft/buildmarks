@@ -6,6 +6,13 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.8.0 - 2026-12-18
+
+- Explore all evaluated projects in static reports. Filter by name, scope, kind, area and decision, and jump to individual checks.
+- Group improvements by repository and action. Estimate repository score changes with the active policy.
+- Preview combined additions offline with `simulate`. Keep simulations separate from reports and history.
+- Extend detailed verification to 1.7.0 reports.
+
 ## v1.7.0 - 2026-12-18
 
 - Show the share of applicable weight used for profile, repository and project scores. Preserve scoring rules and the report v2 envelope.

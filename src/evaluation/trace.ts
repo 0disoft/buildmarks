@@ -87,7 +87,7 @@ export function traceEvaluation(result: RepositoryEvaluation, snapshot: Reposito
   return { observations, decisions };
 }
 
-const suggestions: Partial<Record<RepositoryObservationKey, string>> = {
+export const suggestions: Partial<Record<RepositoryObservationKey, string>> = {
   readme: "README", license: "license", usageGuide: "usage guide", ci: "CI workflow",
   tests: "tests", changelog: "changelog", contributing: "contribution guide",
   codeOfConduct: "code of conduct", securityPolicy: "security policy", releases: "release",

@@ -1,3 +1,4 @@
+import { prioritize, repositoryImprovements, type Improvement } from "./improvements.js";
 import { measured } from "./measurement.js";
 import { compileProjectPolicies, defaultProjectPolicies, type ProjectPolicySet, type ProjectAssessment } from "./project-policy.js";
 import { recordEvaluation, type RecordedReport, type Reproduction } from "./digest.js";
@@ -38,6 +39,7 @@ export interface EvaluationReport {
   evaluations: RepositoryEvaluation[];
   views: { featuredRepositoryIds: string[] };
   gaps: UserSignalGapsReport;
+  improvements?: Improvement[];
 }
 
 export interface EvaluationOptions {
@@ -68,8 +70,9 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
     ? defaultProjectPolicies : options.projectPolicies;
   const assessProject = projectPolicies === undefined ? undefined :
     compileProjectPolicies(projectPolicies, new Set(snapshot.repositories.map(repo => repo.id)));
+  const compiled = compilePolicy(policy);
   const { profile, evaluated, displayed } = evaluateProfile(input, {
-    ...compilePolicy(policy),
+    ...compiled,
     ...(options.now ? { now: options.now } : {}),
     ...(options.maxRepositories === undefined ? {} : { maxRepositories: options.maxRepositories })
   }, reuse, priorAreas);
@@ -78,7 +81,8 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
   }
   const highlights = new Set(profile.evidence);
   const highlightIds: string[] = [];
-  const selected = new Set(displayed.map(item => item.input));
+  const improvements: Improvement[] = [];
+  const scoring = { ...compiled, now: new Date(profile.generatedAt) };
   const evaluations = evaluated.map(({ input: repository, scored }): RepositoryEvaluation => {
     const source = snapshots.get(repository)!;
     const id = source.id;
@@ -101,9 +105,8 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
     }
     const evaluation: RepositoryEvaluation = { ...result, id, assessment: withScope(result.assessment, assessments), dimensions: assessments, evidence: records };
     if (assessProject) evaluation.project = assessProject(evaluation);
-    if (options.includeTrace !== false || selected.has(repository)) {
-      evaluation.trace = traceEvaluation(evaluation, source, repository);
-    }
+    evaluation.trace = traceEvaluation(evaluation, source, repository);
+    improvements.push(...repositoryImprovements(evaluation, repository, scoring));
     return evaluation;
   });
   const byId = new Map(evaluations.map(item => [item.id, item]));
@@ -148,6 +151,7 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
       signalType: unavailable ? null : signalType, ...(!unavailable && persona ? { persona } : {}) },
     evaluations,
     views: { featuredRepositoryIds },
+    improvements: improvements.sort(prioritize),
     gaps
   }, options.includeTrace !== false);
 }

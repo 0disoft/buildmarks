@@ -1,3 +1,5 @@
+export { simulateImprovements } from "./evaluation/simulation.js";
+export type { Improvement } from "./evaluation/improvements.js";
 import { collectPublicGitHubProfile, collectOwnerSuppliedGitHubProfile,
   type CollectPublicGitHubProfileOptions } from "./collector/github-client.js";
 import { snapshotFromCollected } from "./snapshot/snapshot.js";

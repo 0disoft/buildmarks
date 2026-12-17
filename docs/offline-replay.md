@@ -58,7 +58,7 @@ Validate comparison JSON with `schemas/buildmarks-comparison-v1.schema.json`. Re
 | JSON status | Meaning | CLI exit |
 | --- | --- | --- |
 | verified | Same engine replay matched | 0 |
-| equivalent | A 1.6.0 report matched the fresh replay projected to the 1.6.0 format | 0 |
+| equivalent | A 1.6.0 or 1.7.0 report matched replay projected to its original format | 0 |
 | integrity-only | Hashes matched but the engine version has no approved replay path | 1 |
 | incompatible | Unsupported report schema or methodology | 1 |
 | mismatch | Missing record, invalid data, differing inputs, policies or results | 1 |
