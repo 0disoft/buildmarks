@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "buildmarks-policy/v1",
+  "id": "example-maintenance",
+  "version": "1.0.0",
+  "dimensions": [
+    { "id": "maintainability", "weight": 0.4 },
+    { "id": "completeness", "weight": 0.15 },
+    { "id": "usability", "weight": 0.1 },
+    { "id": "shipping", "weight": 0.1 },
+    { "id": "consistency", "weight": 0.1 },
+    { "id": "stewardship", "weight": 0.15 }
+  ],
+  "criteria": [
+    "maintainability.tests", "maintainability.ci", "maintainability.tests-ci",
+    "maintainability.tests-files", "maintainability.compact-shape",
+    "completeness.readme", "completeness.usage", "completeness.readme-usage",
+    "usability.docs", "usability.examples", "usability.docs-examples",
+    "shipping.release", "shipping.package", "shipping.release-package",
+    "consistency.history", "consistency.recent", "consistency.sustained",
+    "stewardship.security", "stewardship.contributing", "stewardship.ownership"
+  ]
+}

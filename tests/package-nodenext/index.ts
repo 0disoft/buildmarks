@@ -1,6 +1,9 @@
-import { evaluateSnapshot, importLegacyProfile, renderUserSignalCard, type EvaluationReport } from "../../dist/index.js";
+import { replaySnapshot, comparePolicies, defaultPolicy, verifyEvaluation, evaluateSnapshot, importLegacyProfile, renderUserSignalCard, type EvaluationReport } from "../../dist/index.js";
 
 const snapshot = importLegacyProfile({ username: "package-consumer", repositories: [] });
+const recorded = replaySnapshot(snapshot, { now: new Date(0) });
+verifyEvaluation(snapshot, recorded);
+comparePolicies(snapshot, { after: defaultPolicy, now: new Date(0) });
 const report: EvaluationReport = evaluateSnapshot(snapshot);
 renderUserSignalCard(report, { layout: "compact", theme: "dark" });
 renderUserSignalCard(report, { layout: "detailed" });

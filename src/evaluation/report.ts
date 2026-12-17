@@ -1,3 +1,4 @@
+import { recordEvaluation, type RecordedReport, type Reproduction } from "./digest.js";
 import { evaluateProfile } from "../scoring/score-user.js";
 import { evaluatedGaps, traceEvaluation, type EvaluationTrace } from "./trace.js";
 import { renderStaticReportHtml as renderHtml } from "../reporter/static-report.js";
@@ -22,6 +23,7 @@ export interface ProfileEvaluation extends Omit<UserSignalReportV2,
   highlightIds: string[];
 }
 export interface EvaluationReport {
+  reproduction?: Reproduction;
   version: 2;
   schemaVersion: "buildmarks-report/v2";
   methodologyVersion: string;
@@ -40,7 +42,7 @@ export interface EvaluationOptions {
   now?: Date;
 }
 
-export function evaluateSnapshot(snapshot: ObservationSnapshot, options: EvaluationOptions = {}): EvaluationReport {
+export function evaluateSnapshot(snapshot: ObservationSnapshot, options: EvaluationOptions = {}): RecordedReport {
   const input = profileFromSnapshot(snapshot);
   const policy = options.policy ?? defaultPolicy;
   const { profile, evaluated, displayed } = evaluateProfile(input, {
@@ -95,7 +97,7 @@ export function evaluateSnapshot(snapshot: ObservationSnapshot, options: Evaluat
     summary.evidenceStatus = "insufficient";
     summary.resultStatus = "unavailable";
   }
-  return {
+  return recordEvaluation(snapshot, {
     version: 2, schemaVersion: "buildmarks-report/v2", methodologyVersion: scoringMethodologyVersion,
     snapshotId: snapshot.snapshotId, policy: structuredClone(policy),
     profile: { ...summary, dimensions: dimensionAssessments, highlightIds,
@@ -103,7 +105,7 @@ export function evaluateSnapshot(snapshot: ObservationSnapshot, options: Evaluat
     evaluations,
     views: { featuredRepositoryIds },
     gaps
-  };
+  }, options.includeTrace !== false);
 }
 
 // Numeric placeholders are private to the original card layouts, never serialized.

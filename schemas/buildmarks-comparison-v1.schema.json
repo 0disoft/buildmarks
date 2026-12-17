@@ -1,0 +1,333 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Buildmarks policy comparison v1",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "snapshotId",
+    "methodologyVersion",
+    "username",
+    "visibility",
+    "evaluatedAt",
+    "before",
+    "after",
+    "overall",
+    "dimensions",
+    "evaluations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "buildmarks-comparison/v1"
+    },
+    "snapshotId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "methodologyVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "username": {
+      "type": "string",
+      "minLength": 1
+    },
+    "visibility": {
+      "enum": [
+        "public-safe",
+        "private-local"
+      ]
+    },
+    "evaluatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "before": {
+      "$ref": "#/$defs/side"
+    },
+    "after": {
+      "$ref": "#/$defs/side"
+    },
+    "overall": {
+      "$ref": "#/$defs/change"
+    },
+    "dimensions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "before",
+          "after",
+          "delta",
+          "id",
+          "beforeApplicability",
+          "afterApplicability",
+          "beforeWeight",
+          "afterWeight"
+        ],
+        "properties": {
+          "before": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "after": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "delta": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": -100,
+            "maximum": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "beforeApplicability": {
+            "enum": [
+              "applicable",
+              "not-applicable",
+              "unavailable"
+            ]
+          },
+          "afterApplicability": {
+            "enum": [
+              "applicable",
+              "not-applicable",
+              "unavailable"
+            ]
+          },
+          "beforeWeight": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1
+          },
+          "afterWeight": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    "evaluations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/project"
+      }
+    }
+  },
+  "$defs": {
+    "side": {
+      "type": "object",
+      "required": [
+        "policy",
+        "reproduction",
+        "status"
+      ],
+      "properties": {
+        "policy": {
+          "$ref": "buildmarks-policy-v1.schema.json"
+        },
+        "reproduction": {
+          "$ref": "buildmarks-report-v2.schema.json#/$defs/reproduction"
+        },
+        "status": {
+          "enum": [
+            "confirmed",
+            "provisional",
+            "unavailable"
+          ]
+        }
+      }
+    },
+    "change": {
+      "type": "object",
+      "required": [
+        "before",
+        "after",
+        "delta"
+      ],
+      "properties": {
+        "before": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "after": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "delta": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": -100,
+          "maximum": 100
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": [
+        "action",
+        "criterionId",
+        "observed",
+        "applicability",
+        "pointsAwarded",
+        "pointsAvailable"
+      ],
+      "properties": {
+        "action": {
+          "enum": [
+            "added",
+            "removed"
+          ]
+        },
+        "criterionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "observed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "applicability": {
+          "enum": [
+            "applicable",
+            "not-applicable",
+            "unavailable"
+          ]
+        },
+        "pointsAwarded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pointsAvailable": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "id",
+        "owner",
+        "name",
+        "overall",
+        "dimensions"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "overall": {
+          "$ref": "#/$defs/change"
+        },
+        "dimensions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "delta",
+              "id",
+              "beforeApplicability",
+              "afterApplicability",
+              "beforeCap",
+              "afterCap",
+              "checks"
+            ],
+            "properties": {
+              "before": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 100
+              },
+              "after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 100
+              },
+              "delta": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": -100,
+                "maximum": 100
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "beforeApplicability": {
+                "enum": [
+                  "applicable",
+                  "not-applicable",
+                  "unavailable"
+                ]
+              },
+              "afterApplicability": {
+                "enum": [
+                  "applicable",
+                  "not-applicable",
+                  "unavailable"
+                ]
+              },
+              "beforeCap": {
+                "type": "boolean"
+              },
+              "afterCap": {
+                "type": "boolean"
+              },
+              "checks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/check"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

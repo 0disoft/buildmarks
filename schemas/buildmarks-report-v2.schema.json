@@ -285,6 +285,9 @@
           }
         }
       }
+    },
+    "reproduction": {
+      "$ref": "#/$defs/reproduction"
     }
   },
   "$defs": {
@@ -528,6 +531,47 @@
               }
             }
           }
+        }
+      }
+    },
+    "reproduction": {
+      "type": "object",
+      "required": [
+        "engineVersion",
+        "evaluatedAt",
+        "includeTrace",
+        "maxRepositories",
+        "snapshotHash",
+        "policyHash",
+        "resultHash"
+      ],
+      "properties": {
+        "engineVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evaluatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "includeTrace": {
+          "type": "boolean"
+        },
+        "maxRepositories": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "snapshotHash": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "policyHash": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "resultHash": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
         }
       }
     }

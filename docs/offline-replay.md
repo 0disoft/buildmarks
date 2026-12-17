@@ -1,0 +1,48 @@
+# Offline replay and policy comparison
+
+A snapshot records observations. A policy selects checks and dimension weights. A report contains the evaluation produced by that pair at a specific instant. Keep the original snapshot separately. A report cannot reconstruct it.
+
+## Commands
+
+From the checkout, use Bun scripts. After building, replace `bun run` in each command with `node dist/cli/offline.js`. The offline commands read local files and make no GitHub requests.
+
+```sh
+bun run evaluate snapshot.json --policy fixtures/example-policy.json --at 2026-05-28T00:00:00Z --out out/custom
+bun run verify snapshot.json --report out/custom/buildmarks-report.json
+bun run compare-policies snapshot.json --before fixtures/example-policy.json --after other-policy.json --out out/comparison
+```
+
+- `evaluate` writes `buildmarks-report.json` and `buildmarks-report.html`. Omit `--policy` for the built-in policy.
+- `compare-policies` writes `buildmarks-comparison.json` and `buildmarks-comparison.html`. Omit `--before` for the built-in policy. Supply `--after`. Policies use the current engine's supported criteria. Comparisons do not execute historical engines.
+- `verify` reads the original snapshot and a complete report. It writes no files and exits unsuccessfully on mismatch. Use the engine version recorded in the report. Reports from before 1.2 remain readable but have no verification record.
+- The default output directory is `out`. Use a separate directory to retain earlier results. The CLI refuses to overwrite its input files. Keep private-local inputs and results outside public repositories.
+
+Replay and comparison use the snapshot's collection time unless overridden with `--at`. An undated snapshot requires an explicit time. Use ISO timestamps with seconds and a timezone, for example `2026-05-28T09:00:00+09:00`. A different time can change history checks even when the observations stay fixed.
+
+## Library
+
+```ts
+import { readFile } from "node:fs/promises";
+import { parseSnapshot, replaySnapshot, comparePolicies, verifyEvaluation } from "buildmarks";
+
+const snapshot = parseSnapshot(JSON.parse(await readFile("snapshot.json", "utf8")));
+const after = JSON.parse(await readFile("fixtures/example-policy.json", "utf8"));
+const report = replaySnapshot(snapshot, { policy: after, includeTrace: false });
+const verification = verifyEvaluation(snapshot, report);
+const comparison = comparePolicies(snapshot, { after });
+console.log(verification.ok, comparison.overall);
+```
+
+`evaluateSnapshot` retains its current-time fallback for undated inputs. Use `replaySnapshot` for strict offline runs. For an explicit time, pass `now: new Date("2026-05-28T00:00:00Z")`.
+
+## Reading a comparison
+
+The profile and every evaluated repository have before and after scores. A null delta means either side lacks a score. A measured zero is retained. Inspect the area weights, added and removed checks, points and cap transitions to understand the change. Points belong to each dimension, so their differences need not sum to the profile delta. Repository membership is matched by ID, independently of the displayed sample. Both evaluations omit optional traces.
+
+## Reproduction record
+
+Report v2 adds an optional `reproduction` object. It stores the engine version, evaluation time, display limit, trace setting and SHA-256 digests. Each digest uses UTF-8 JSON with recursively sorted object keys and unchanged array order. The result digest covers the complete report excluding only `reproduction.resultHash`. Verification checks these values and recomputes the result. Regenerating a snapshot can produce new IDs even if the projects look the same.
+
+The hashes check reproducibility. They do not authenticate the author or prove that the observations came from GitHub. Retain trusted originals. Restore a previous package and its saved outputs to roll back.
+
+Validate comparison JSON with `schemas/buildmarks-comparison-v1.schema.json`. Resolve the report, policy and snapshot schemas from the same directory.

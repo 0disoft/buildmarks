@@ -52,7 +52,7 @@ Browse [all 30 personas and Balanced Builder](docs/personas.md), or read [the ca
 
 ## Status
 
-This checkout targets Buildmarks 1.1.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
+This checkout targets Buildmarks 1.2.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
 
 The intended license is 0BSD so the scoring rules, renderer, and self-host path can stay easy to reuse.
 
@@ -183,6 +183,19 @@ Owner-supplied private repositories are documented separately in [the private re
 Future issue, review, and contributor checks are documented in [Future Activity Checks](docs/activity-aggregate-methodology.md). Cache behavior is documented in [Cache Rules](docs/cache-contract.md).
 
 The npm packaging status is documented in [docs/npm-packaging.md](docs/npm-packaging.md). The package includes `schemas/buildmarks-report-v2.schema.json` and can be inspected with `npm pack --dry-run`.
+
+## Replay a snapshot offline
+
+Save the result of `collectGitHubSnapshot` as JSON, or convert the example profile once. Use the same snapshot file for every comparison.
+
+```sh
+bun src/cli/migrate.ts fixtures/example-public-profile.json example-snapshot.json
+bun run evaluate example-snapshot.json --out out/replay
+bun run verify example-snapshot.json --report out/replay/buildmarks-report.json
+bun run compare-policies example-snapshot.json --after fixtures/example-policy.json --out out/replay
+```
+
+The comparison uses one evaluation time and the same repositories for both policies. The before policy defaults to the built-in rules. See [offline replay](docs/offline-replay.md) for custom policies, timestamp overrides, hashes and verification limits.
 
 ## Inspect project checks
 

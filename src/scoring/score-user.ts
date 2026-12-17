@@ -210,7 +210,7 @@ function compareEvaluatedRepositories(
   if (scoreDifference !== 0) {
     return scoreDifference;
   }
-  return repositoryKey(left).localeCompare(repositoryKey(right));
+  return repositoryKey(left).localeCompare(repositoryKey(right), "en");
 }
 
 function repositoryKey(repository: EvaluatedRepository): string {

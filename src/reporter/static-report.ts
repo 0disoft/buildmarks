@@ -99,7 +99,176 @@ export function renderStaticReportHtml(report: BuildmarksStaticReport, evaluatio
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Buildmarks report for ${escapeHtml(report.profile.username)}</title>
-  <style>
+  ${reportStyles}
+</head>
+<body>
+  <main>
+    <header>
+      <p class="muted">Buildmarks static report</p>
+      <h1>${escapeHtml(report.profile.username)}</h1>
+      <p class="score">${hasInsufficientEvidence ? "Not scored" : `${report.profile.overall}/100`}</p>
+      <p>${hasInsufficientEvidence ? "Buildmarks needs more project information before it can show a score" : escapeHtml(persona?.title ?? signalTypeDisplayLabels[report.profile.signalType])} · ${escapeHtml(scopeSummary)}</p>
+      ${persona === undefined ? "" : `<p>${escapeHtml(persona.description)}</p>`}
+      <p class="muted">${escapeHtml(reviewSummary(report.profile))}</p>
+      ${privateLocalWarning}
+      <p class="muted">Generated ${escapeHtml(report.profile.generatedAt)}</p>
+    </header>
+
+    <section>
+      <h2>Project Areas</h2>
+      <div class="grid">${dimensions}</div>
+    </section>
+
+    <section>
+      <h2>What We Found</h2>
+      <ul>${findings}</ul>
+    </section>
+
+    <section>
+      <h2>Ways to Improve</h2>
+      <p class="muted">${escapeHtml(gapScope)}</p>
+      <ul>${gaps}</ul>
+    </section>
+
+    <section>
+      <h2>Repository Highlights</h2>
+      <div class="grid">${repositories}</div>
+    </section>
+
+    <section>
+      <h2>Limitations</h2>
+      <ul>${limitations}</ul>
+    </section>
+    ${renderChecks(evaluations)}
+  </main>
+</body>
+</html>`;
+}
+
+function renderDimension(report: UserSignalReport, dimension: SignalDimension): string {
+  const score = safeScore(report.dimensions[dimension]);
+  const assessment = report.dimensionAssessments?.[dimension];
+  const detail = assessment === undefined
+    ? ""
+    : `<p class="muted">${Math.round(assessment.coverage.ratio * 100)}% checked</p>`;
+
+  return `<article class="item">
+    <h3>${escapeHtml(dimensionLabels[dimension])}</h3>
+    <p><strong>${score}/100</strong></p>
+    <div class="bar" aria-hidden="true"><div class="fill" style="width: ${score}%"></div></div>
+    ${detail}
+  </article>`;
+}
+
+function renderRepository(repository: RepoSignal): string {
+  const kind = repository.repositoryKind?.kind ?? "general";
+  const details = repository.evidence.length === 0
+    ? "No repository highlights to show."
+    : repository.evidence.slice(0, reportDisplayPolicy.htmlRepositoryEvidenceLimit).map((item) => escapeHtml(item.label)).join(" · ");
+  return `<article class="item">
+    <h3>${escapeHtml(repository.owner)}/${escapeHtml(repository.name)}</h3>
+    <p><strong>${repository.assessment?.score === null ? "Not scored" : safeScore(repository.overall) + "/100"}</strong></p>
+    <p class="muted">${escapeHtml(formatRepositoryKind(kind))}</p>
+    <p class="muted">${details}</p>
+  </article>`;
+}
+
+function reviewSummary(report: UserSignalReport): string {
+  if (report.resultStatus === "unavailable") {
+    return "Not enough project information yet";
+  }
+  const projectRatio = report.coverage?.ratio ?? 0;
+  const repositoryRatio = report.selection?.checkedRatio ?? projectRatio;
+  const checked = Math.round(Math.min(projectRatio, repositoryRatio) * 100);
+  return report.resultStatus === "provisional"
+    ? `Early look · ${checked}% checked`
+    : `${checked}% checked`;
+}
+
+function formatRepositoryKind(value: string): string {
+  return value === "cli"
+    ? "CLI"
+    : value.split("-").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+}
+
+function safeScore(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, Math.min(100, Math.round(value)))
+    : 0;
+}
+
+export function escapeHtml(value: string): string {
+  return stripControlCharacters(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function stripControlCharacters(value: string): string {
+  return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+}
+
+function describeObservation(value: boolean | string | CodebaseShapeSignals): string {
+  if (typeof value === "boolean") return value ? "Present" : "Absent";
+  if (typeof value === "string") return value;
+  return [
+    `${value.sourceFileCount} source files, ${value.testFileCount} tests (${(value.testToSourceRatio * 100).toFixed(1)}%)`,
+    `${value.exampleFileCount} examples, ${value.oversizedSourceFileCount} oversized files`,
+    `Median ${value.medianSourceFileBytes} bytes, 90th percentile ${value.p90SourceFileBytes} bytes`
+  ].join(" · ");
+}
+
+const decisionLabels: Record<CriterionDecision["status"], string> = {
+  met: "Met", unmet: "Unmet", unavailable: "Unknown", "not-applicable": "Not applicable"
+};
+
+function renderChecks(evaluations: readonly RepositoryEvaluation[]): string {
+  const links: string[] = [];
+  const projects: string[] = [];
+  for (const [index, repo] of evaluations.entries()) {
+    const trace = repo.trace;
+    if (!trace) continue;
+    const title = escapeHtml(repo.owner + "/" + repo.name);
+    const anchor = "checks-" + index;
+    links.push(`<a href="#${anchor}">${title}</a>`);
+    const decisions = new Map(trace.decisions.map(item => [item.criterionId, item]));
+    const tables: string[] = [];
+    for (const dimension of signalDimensions) {
+      const assessment = repo.dimensions[dimension]!;
+      if (!assessment.criteria.length) continue;
+      const rows = assessment.criteria.map(criterion => {
+        const decision = decisions.get(criterion.criterionId);
+        if (!decision) return "";
+        const inputs = decision.observationKeys.map(key => {
+          const item = trace.observations[key];
+          if (!item) return escapeHtml(key) + " unavailable";
+          const description = item.state === "observed"
+            ? describeObservation(item.value) + " · " + item.sourceId + " · " + (item.observedAt ?? "time unknown")
+            : item.state + " · " + item.reason;
+          return `<div><strong>${escapeHtml(key)}</strong> ${escapeHtml(description)}</div>`;
+        }).join("");
+        const points = criterion.pointsAvailable > 0
+          ? `${criterion.pointsAwarded}/${criterion.pointsAvailable} points` : "Not scored";
+        return `<tr><th scope="row">${escapeHtml(decision.condition)}<small>${escapeHtml(criterion.criterionId)}</small></th>
+          <td><strong>${decisionLabels[decision.status]}</strong> · ${escapeHtml(points)}<small>${escapeHtml(decision.reason)}</small></td>
+          <td>${inputs || "No inputs used"}</td></tr>`;
+      }).join("");
+      const score = assessment.score === null ? "Not scored" : assessment.score + "/100";
+      const cap = assessment.presenceOnlyCapApplied ? " · Limited by the presence-only scoring cap" : "";
+      tables.push(`<table><caption>${dimensionLabels[dimension]} · ${escapeHtml(score + cap)}</caption>
+        <thead><tr><th>Condition</th><th>Result</th><th>Observations</th></tr></thead><tbody>${rows}</tbody></table>`);
+    }
+    projects.push(`<article id="${anchor}"><h3>${title} · ${escapeHtml(repo.repositoryKind.kind)}</h3>${tables.join("")}
+      <a href="#checks">Back to projects</a></article>`);
+  }
+  if (!projects.length) return "";
+  return `<section class="checks" id="checks"><h2>Project checks</h2>
+    <nav aria-label="Reviewed projects">${links.join("")}</nav>${projects.join("")}</section>`;
+}
+
+export const reportStyles = `<style>
     :root {
       color-scheme: light dark;
       --bg: #f6f8fb;
@@ -203,171 +372,4 @@ export function renderStaticReportHtml(report: BuildmarksStaticReport, evaluatio
     code {
       color: var(--accent);
     }
-  </style>
-</head>
-<body>
-  <main>
-    <header>
-      <p class="muted">Buildmarks static report</p>
-      <h1>${escapeHtml(report.profile.username)}</h1>
-      <p class="score">${hasInsufficientEvidence ? "Not scored" : `${report.profile.overall}/100`}</p>
-      <p>${hasInsufficientEvidence ? "Buildmarks needs more project information before it can show a score" : escapeHtml(persona?.title ?? signalTypeDisplayLabels[report.profile.signalType])} · ${escapeHtml(scopeSummary)}</p>
-      ${persona === undefined ? "" : `<p>${escapeHtml(persona.description)}</p>`}
-      <p class="muted">${escapeHtml(reviewSummary(report.profile))}</p>
-      ${privateLocalWarning}
-      <p class="muted">Generated ${escapeHtml(report.profile.generatedAt)}</p>
-    </header>
-
-    <section>
-      <h2>Project Areas</h2>
-      <div class="grid">${dimensions}</div>
-    </section>
-
-    <section>
-      <h2>What We Found</h2>
-      <ul>${findings}</ul>
-    </section>
-
-    <section>
-      <h2>Ways to Improve</h2>
-      <p class="muted">${escapeHtml(gapScope)}</p>
-      <ul>${gaps}</ul>
-    </section>
-
-    <section>
-      <h2>Repository Highlights</h2>
-      <div class="grid">${repositories}</div>
-    </section>
-
-    <section>
-      <h2>Limitations</h2>
-      <ul>${limitations}</ul>
-    </section>
-    ${renderChecks(evaluations)}
-  </main>
-</body>
-</html>`;
-}
-
-function renderDimension(report: UserSignalReport, dimension: SignalDimension): string {
-  const score = safeScore(report.dimensions[dimension]);
-  const assessment = report.dimensionAssessments?.[dimension];
-  const detail = assessment === undefined
-    ? ""
-    : `<p class="muted">${Math.round(assessment.coverage.ratio * 100)}% checked</p>`;
-
-  return `<article class="item">
-    <h3>${escapeHtml(dimensionLabels[dimension])}</h3>
-    <p><strong>${score}/100</strong></p>
-    <div class="bar" aria-hidden="true"><div class="fill" style="width: ${score}%"></div></div>
-    ${detail}
-  </article>`;
-}
-
-function renderRepository(repository: RepoSignal): string {
-  const kind = repository.repositoryKind?.kind ?? "general";
-  const details = repository.evidence.length === 0
-    ? "No repository highlights to show."
-    : repository.evidence.slice(0, reportDisplayPolicy.htmlRepositoryEvidenceLimit).map((item) => escapeHtml(item.label)).join(" · ");
-  return `<article class="item">
-    <h3>${escapeHtml(repository.owner)}/${escapeHtml(repository.name)}</h3>
-    <p><strong>${repository.assessment?.score === null ? "Not scored" : safeScore(repository.overall) + "/100"}</strong></p>
-    <p class="muted">${escapeHtml(formatRepositoryKind(kind))}</p>
-    <p class="muted">${details}</p>
-  </article>`;
-}
-
-function reviewSummary(report: UserSignalReport): string {
-  if (report.resultStatus === "unavailable") {
-    return "Not enough project information yet";
-  }
-  const projectRatio = report.coverage?.ratio ?? 0;
-  const repositoryRatio = report.selection?.checkedRatio ?? projectRatio;
-  const checked = Math.round(Math.min(projectRatio, repositoryRatio) * 100);
-  return report.resultStatus === "provisional"
-    ? `Early look · ${checked}% checked`
-    : `${checked}% checked`;
-}
-
-function formatRepositoryKind(value: string): string {
-  return value === "cli"
-    ? "CLI"
-    : value.split("-").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
-}
-
-function safeScore(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.max(0, Math.min(100, Math.round(value)))
-    : 0;
-}
-
-function escapeHtml(value: string): string {
-  return stripControlCharacters(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
-function stripControlCharacters(value: string): string {
-  return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
-}
-
-function describeObservation(value: boolean | string | CodebaseShapeSignals): string {
-  if (typeof value === "boolean") return value ? "Present" : "Absent";
-  if (typeof value === "string") return value;
-  return [
-    `${value.sourceFileCount} source files, ${value.testFileCount} tests (${(value.testToSourceRatio * 100).toFixed(1)}%)`,
-    `${value.exampleFileCount} examples, ${value.oversizedSourceFileCount} oversized files`,
-    `Median ${value.medianSourceFileBytes} bytes, 90th percentile ${value.p90SourceFileBytes} bytes`
-  ].join(" · ");
-}
-
-const decisionLabels: Record<CriterionDecision["status"], string> = {
-  met: "Met", unmet: "Unmet", unavailable: "Unknown", "not-applicable": "Not applicable"
-};
-
-function renderChecks(evaluations: readonly RepositoryEvaluation[]): string {
-  const links: string[] = [];
-  const projects: string[] = [];
-  for (const [index, repo] of evaluations.entries()) {
-    const trace = repo.trace;
-    if (!trace) continue;
-    const title = escapeHtml(repo.owner + "/" + repo.name);
-    const anchor = "checks-" + index;
-    links.push(`<a href="#${anchor}">${title}</a>`);
-    const decisions = new Map(trace.decisions.map(item => [item.criterionId, item]));
-    const tables: string[] = [];
-    for (const dimension of signalDimensions) {
-      const assessment = repo.dimensions[dimension]!;
-      if (!assessment.criteria.length) continue;
-      const rows = assessment.criteria.map(criterion => {
-        const decision = decisions.get(criterion.criterionId);
-        if (!decision) return "";
-        const inputs = decision.observationKeys.map(key => {
-          const item = trace.observations[key];
-          if (!item) return escapeHtml(key) + " unavailable";
-          const description = item.state === "observed"
-            ? describeObservation(item.value) + " · " + item.sourceId + " · " + (item.observedAt ?? "time unknown")
-            : item.state + " · " + item.reason;
-          return `<div><strong>${escapeHtml(key)}</strong> ${escapeHtml(description)}</div>`;
-        }).join("");
-        const points = criterion.pointsAvailable > 0
-          ? `${criterion.pointsAwarded}/${criterion.pointsAvailable} points` : "Not scored";
-        return `<tr><th scope="row">${escapeHtml(decision.condition)}<small>${escapeHtml(criterion.criterionId)}</small></th>
-          <td><strong>${decisionLabels[decision.status]}</strong> · ${escapeHtml(points)}<small>${escapeHtml(decision.reason)}</small></td>
-          <td>${inputs || "No inputs used"}</td></tr>`;
-      }).join("");
-      const score = assessment.score === null ? "Not scored" : assessment.score + "/100";
-      const cap = assessment.presenceOnlyCapApplied ? " · Limited by the presence-only scoring cap" : "";
-      tables.push(`<table><caption>${dimensionLabels[dimension]} · ${escapeHtml(score + cap)}</caption>
-        <thead><tr><th>Condition</th><th>Result</th><th>Observations</th></tr></thead><tbody>${rows}</tbody></table>`);
-    }
-    projects.push(`<article id="${anchor}"><h3>${title} · ${escapeHtml(repo.repositoryKind.kind)}</h3>${tables.join("")}
-      <a href="#checks">Back to projects</a></article>`);
-  }
-  if (!projects.length) return "";
-  return `<section class="checks" id="checks"><h2>Project checks</h2>
-    <nav aria-label="Reviewed projects">${links.join("")}</nav>${projects.join("")}</section>`;
-}
+  </style>`;

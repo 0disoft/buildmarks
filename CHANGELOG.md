@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.2.0 - 2026-12-18
+
+- Replay saved snapshots and compare two evaluation policies offline at one fixed time.
+- Record SHA-256 hashes of the snapshot, policy and evaluation result in report v2. Verify saved reports by recomputing the evaluation.
+- Add JSON and HTML policy comparisons with per-project score changes, changed checks, weights and cap transitions. Scoring rules remain at 3.0.0.
+
 ## v1.1.0 - 2026-12-18
 
 - Add optional per-project decision traces to report v2 and a complete HTML review for all evaluated projects.

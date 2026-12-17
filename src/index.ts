@@ -13,6 +13,10 @@ export { defaultPolicy, type EvaluationPolicy } from "./evaluation/policy.js";
 export { evaluateSnapshot, renderUserSignalCard, renderStaticReportHtml, type EvaluationOptions,
   type EvidenceRecord, type EvaluationReport, type ProfileEvaluation, type RepositoryEvaluation } from "./evaluation/report.js";
 export type { CriterionDecision, EvaluationTrace } from "./evaluation/trace.js";
+export type { RecordedReport, Reproduction } from "./evaluation/digest.js";
+export { replaySnapshot, verifyEvaluation, type VerificationResult } from "./evaluation/replay.js";
+export { comparePolicies, type ComparisonOptions, type PolicyComparison } from "./evaluation/comparison.js";
+export { renderPolicyComparisonHtml } from "./reporter/comparison.js";
 export { migrateLegacyInput } from "./migration/legacy-v0.js";
 
 export async function collectGitHubSnapshot({ username, privateLocal, ...options }:

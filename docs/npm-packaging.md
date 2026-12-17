@@ -5,7 +5,7 @@ Buildmarks is published to npm as a library. For a profile README that only need
 ## Current Status
 
 - npm package name: `buildmarks`
-- Current package version: `1.1.0`
+- Current package version: `1.2.0`
 - Do not add a package `bin` entry yet.
 - Export the library from `dist/index.js` with TypeScript declarations at `dist/index.d.ts`.
 - Keep the package contents dry-run checkable with `npm pack --dry-run`.
@@ -33,6 +33,8 @@ The CLI can still be run from source with Bun:
 ```bash
 bun src/cli/render-card.ts fixtures/example-public-profile.json out/example-card.svg
 ```
+
+The bundled offline entry point is `node dist/cli/offline.js`. It supports `evaluate`, `compare-policies` and `verify`. See [offline replay](offline-replay.md).
 
 ## Future CLI Criteria
 
