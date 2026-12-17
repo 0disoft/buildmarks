@@ -113,10 +113,15 @@ export async function renderGitHubArtifacts(
       const exported = exportReport(report, mode);
       const oldCard = await previousText(resolvedSvgPath, fs);
       const cardChanged = !sameCard(oldCard, svg);
+      const html = renderStaticReportHtml(report, [], options.historyLink, options.splitHtml);
       let reportChanged = semanticReport(await previousText(jsonPath, fs)) !== semanticReport(JSON.stringify(exported));
       if (!reportChanged) {
         try {
-          await fs.access(htmlPath);
+          const previousHtml = await previousText(htmlPath, fs);
+          reportChanged = !previousHtml ||
+            ['href="buildmarks-history.html"', 'href="buildmarks-evidence.html#check'].some(
+              link => previousHtml.includes(link) !== html.includes(link)
+            );
           if (options.splitHtml) await fs.access(evidencePath);
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -126,7 +131,7 @@ export async function renderGitHubArtifacts(
       await writeTextFilesAsSet([
         ...extra,
         ...(cardChanged ? [{ path: resolvedSvgPath, content: svg }] : []),
-        { path: htmlPath, content: renderStaticReportHtml(report, [], options.historyLink, options.splitHtml) },
+        { path: htmlPath, content: html },
         { path: jsonPath, content: `${JSON.stringify(exported, null, mode === "full" ? 2 : 0)}\n` }
       ], undefined, lockedOptions);
       return { ok: true, cardChanged, reportChanged, coverage: report.profile.assessment.coverage.ratio, username: report.profile.username, ...destinations, ...(stats ? { stats } : {}), fallback: false };

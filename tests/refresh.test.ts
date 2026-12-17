@@ -541,3 +541,29 @@ test("incremental and forced refresh preserve safe repository failure details an
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("report changes follow history links and evidence page transitions", async () => {
+  const root = await mkdtemp(join(tmpdir(), "buildmarks-navigation-"));
+  try {
+    const { options } = github();
+    const run = async (historyLink: boolean, splitHtml: boolean) => {
+      const result = await renderGitHubArtifacts("sample", join(root, "card.svg"), root,
+        { ...options, historyLink, splitHtml });
+      expect(result.ok).toBe(true);
+      const html = await readFile(join(root, "buildmarks-report.html"), "utf8");
+      expect(html.includes('href="buildmarks-history.html"')).toBe(historyLink);
+      expect(html.includes('href="buildmarks-evidence.html#check')).toBe(splitHtml);
+      return result.reportChanged;
+    };
+    expect(await run(false, false)).toBe(true);
+    expect(await run(false, false)).toBe(false);
+    expect(await run(true, false)).toBe(true);
+    expect(await run(true, true)).toBe(true);
+    expect(await run(true, true)).toBe(false);
+    expect(await run(true, false)).toBe(true);
+    expect(await run(true, true)).toBe(true);
+    expect(await run(false, true)).toBe(true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
