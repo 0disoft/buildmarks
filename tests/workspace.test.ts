@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runBuildmarks } from "../src/cli/buildmarks";
-import { replaySnapshot } from "../src/index";
+import { defaultProjectPolicies, importLegacyProfile, replaySnapshot } from "../src/index";
 import { analyzeWorkspace } from "../src/evaluation/workspace";
 
 function repo(login: string, id: number) {
@@ -106,4 +106,42 @@ test("workspace distinguishes a final HTTP failure from a blocked request", asyn
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("workspace counts each repository once and excludes unavailable checks from policy pass rates", async () => {
+  const fixture = JSON.parse(await readFile("fixtures/example-public-profile.json", "utf8"));
+  const snapshot = importLegacyProfile({ ...fixture, repositories: [1, 2, 3].map(githubId => ({
+    ...fixture.repositories[0], name: "lib-" + githubId, repositoryKind: "library",
+    hasReleases: true, hasCi: githubId === 1, hasCodeOfConduct: false
+  })) });
+  snapshot.repositories.forEach((repo, index) => { repo.id = "github:" + (index + 1); });
+
+  const policies = { ...defaultProjectPolicies, byKind: { library: "automation" },
+    byRepository: { "github:3": "community" },
+    policies: [
+      { id: "automation", version: "1.0.0", dimensions: [
+        { id: "checks", label: "Checks", weight: 1, criteria: ["maintainability.ci", "shipping.release"] }
+      ] },
+      { id: "community", version: "1.0.0", dimensions: [
+        { id: "conduct", label: "Conduct", weight: 1, criteria: ["stewardship.conduct"] }
+      ] }
+    ] };
+
+  const { summary } = analyzeWorkspace("demo", [snapshot, snapshot], [], undefined, policies);
+  expect(summary.groups).toHaveLength(2);
+  expect(summary.groups.find(group => group.policy === "automation")).toMatchObject({
+    projects: 2, met: 1, checked: 2, unavailable: 2, ratio: 0.5,
+    checks: {
+      "maintainability.ci": { met: 1, checked: 2 },
+      "shipping.release": { met: 0, checked: 0 }
+    }
+  });
+  expect(summary.groups.find(group => group.policy === "community")).toMatchObject({
+    projects: 1, met: 0, checked: 1, unavailable: 0, ratio: 0
+  });
+  expect(summary.missing).toHaveLength(2);
+  expect(summary.missing).toContainEqual({ criterion: "maintainability.ci", count: 1 });
+  expect(summary.missing).toContainEqual({ criterion: "stewardship.conduct", count: 1 });
+  expect(summary.recommendations.find(item => item.action === "ci")?.count).toBe(2);
+  expect(summary.recommendations.find(item => item.action === "codeOfConduct")?.count).toBe(3);
 });
