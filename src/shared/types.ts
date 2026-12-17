@@ -254,6 +254,7 @@ export interface CollectedGitHubRepository {
 }
 
 export interface CollectedGitHubProfile {
+  delivery?: import("../collector/delivery.js").DeliveryReport;
   username: string;
   /** All owned public + private repositories; omitted when the private count is unknown. */
   totalOwnedRepositoryCount?: number;

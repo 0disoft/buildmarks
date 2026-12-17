@@ -61,6 +61,38 @@ export function createStaticReport(
   };
 }
 
+function renderDelivery(report: EvaluationReport) {
+  const delivery = report.delivery;
+  if (!delivery) return "";
+  const rows = delivery.repositories.map(record => {
+    const index = report.evaluations.findIndex(repo => repo.id === record.repositoryId);
+    const repo = report.evaluations[index];
+    const ci = record.ci;
+    const release = record.releases;
+    const pulls = record.collaboration;
+    const checks = !ci ? "Runs unavailable" : !ci.recentCompletedRuns ? "No eligible runs" :
+      (ci.repeatedFailures ? "Repeated failures" : "Latest " + ci.latestConclusion) +
+      " · " + ci.successfulRuns + " successful, " + ci.failedRuns + " failed";
+    const intervals = release?.intervalsDays.length ? release.intervalsDays.join(", ") + " days" : "Insufficient history";
+    const notes = (value: boolean | null) => value === null ? "unknown" : value ? "yes" : "no";
+    const published = !release ? "Releases unavailable" :
+      release.stable + " stable, " + release.prereleases + " prereleases" + (release.sampleLimited ? " (sample)" : "") +
+      " · Latest stable " + (release.latestStableAt ?? "none") + " · Notes " + notes(release.hasNotes) +
+      " · Assets " + notes(release.hasAssets) + " · Changelog match " + notes(record.changelogMatch);
+    const gaps = record.unavailable.length ? "Unavailable · " + record.unavailable.join(", ") : "";
+    return `<article data-repo="${index}"><h3>${escapeHtml(repo ? repo.owner + "/" + repo.name : record.repositoryId)}</h3>
+      <p>CI configuration ${record.configured ? "found" : "not detected"} · ${escapeHtml(checks)}</p>
+      <p>${escapeHtml(published)}</p>
+      ${release ? "<p>Stable release intervals over 365 days · " + escapeHtml(intervals) + "</p>" : ""}
+      ${pulls ? "<p>Merged pull requests · " + escapeHtml(pulls.mergedPulls + " of " + pulls.closedPulls + " closed") + "</p>" : ""}
+      ${gaps ? "<p>" + escapeHtml(gaps) + "</p>" : ""}
+      <small>Observed ${escapeHtml(record.observedAt)}</small></article>`;
+  }).join("");
+  return `<section class="checks" id="delivery"><h2>Actions and releases</h2>
+    <p>${escapeHtml(delivery.level + " · " + delivery.requests + " additional requests of " + delivery.budget +
+      " · " + delivery.cacheHits + " cached projects")} · Does not affect scores</p>${rows}</section>`;
+}
+
 function explorer(report: EvaluationReport) {
   const featured = new Set(report.views.featuredRepositoryIds);
   const indices = new Map(report.evaluations.map((repo, index) => [repo.id, index]));
@@ -98,7 +130,7 @@ function explorer(report: EvaluationReport) {
   const hasTrace = report.evaluations.some(repo => repo.trace);
   return {
     projects: `<nav class="navigation" aria-label="Report"><a href="#overview">Overview</a><a href="#projects">Projects</a>
-      <a href="#improvements">Improvements</a>${hasTrace ? '<a href="#checks">Evidence</a>' : ""}</nav>
+      ${report.delivery ? '<a href="#delivery">Actions and releases</a>' : ""}<a href="#improvements">Improvements</a>${hasTrace ? '<a href="#checks">Evidence</a>' : ""}</nav>
       <section class="checks" id="projects"><h2>Projects</h2>
       <form id="filters" hidden>
         <label>Project<input type="search" name="query" placeholder="Search name or ID"></label>
@@ -149,7 +181,7 @@ const explorerScript = `<script type="text/javascript">
     const selected = target?.closest("article[data-repo]");
     for (const article of document.querySelectorAll("article[data-repo]")) {
       const row = rows.find(row => row.dataset.repo === article.dataset.repo);
-      article.hidden = selected ? article.dataset.repo !== selected.dataset.repo : row.hidden;
+      article.hidden = selected ? article.dataset.repo !== selected.dataset.repo : row?.hidden ?? false;
     }
     if (selected) target.scrollIntoView();
   }
@@ -248,6 +280,7 @@ export function renderStaticReportHtml(input: BuildmarksStaticReport | Evaluatio
       <h2>Limitations</h2>
       <ul>${limitations}</ul>
     </section>
+    ${"evaluations" in input ? renderDelivery(input) : ""}
     ${renderProjectAssessments(evaluations)}
     ${renderChecks(evaluations)}
   </main>

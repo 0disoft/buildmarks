@@ -1,3 +1,4 @@
+export type { CollectionLevel, DeliveryReport, DeliveryRecord } from "./collector/delivery.js";
 export { exportReport, type ReportMode } from "./evaluation/export.js";
 export { simulateImprovements } from "./evaluation/simulation.js";
 export type { Improvement } from "./evaluation/improvements.js";

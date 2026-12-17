@@ -128,6 +128,11 @@ export async function doctor(settings: CommandSettings) {
     `Estimated requests for ${count} repositories without cache: ${requests} · Budget: ${budget}`,
     "Estimate excludes retries and extra pages for filtered repositories."
   ];
+  if (settings.detail.level !== "basic") {
+    const maximum = count * (settings.detail.level === "deep" ? 4 : 3);
+    lines.push("Additional requests (" + settings.detail.level + "): up to " + maximum +
+      " before retries · Separate budget: " + settings.detail.budget);
+  }
   if (requests > budget) lines.push("Warning: the request budget may produce a partial report.");
   if (await inspect(snapshot)) {
     const saved = parseSnapshot(await readJson(snapshot));

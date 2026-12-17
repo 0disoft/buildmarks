@@ -28,6 +28,7 @@ export interface ProfileEvaluation extends Omit<UserSignalReportV2,
   highlightIds: string[];
 }
 export interface EvaluationReport {
+  delivery?: import("../collector/delivery.js").DeliveryReport;
   reproduction?: Reproduction;
   version: 2;
   schemaVersion: "buildmarks-report/v2";
@@ -143,6 +144,7 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
   }
   return recordEvaluation(snapshot, {
     version: 2, schemaVersion: "buildmarks-report/v2", methodologyVersion: scoringMethodologyVersion,
+    ...(snapshot.delivery ? { delivery: structuredClone(snapshot.delivery) } : {}),
     snapshotId: snapshot.snapshotId, policy: structuredClone(policy),
     ...(projectPolicies ? { projectPolicies: structuredClone(projectPolicies) } : {}),
     profile: { ...summary,

@@ -1,3 +1,4 @@
+import { collectDelivery, deliveryOptions, type CollectionLevel, type DeliveryRecord } from "./delivery.js";
 import { githubRequestPolicy } from "./request-policy.js";
 import { RepositoryRequestScope } from "./request-scope.js";
 import { collectTreePathSignals, summarizeCodebaseShape, type GitHubTreeEntry } from "./repository-tree-signals.js";
@@ -44,6 +45,8 @@ const usageGuidePattern = /\b(install|installation|usage|example|quick start|get
 export type GitHubCollectorFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface CollectPublicGitHubProfileOptions {
+  collectionLevel?: CollectionLevel;
+  maxDetailRequests?: number;
   policy?: GitHubCollectorPolicy;
   token?: string;
   fetcher?: GitHubCollectorFetch;
@@ -102,7 +105,8 @@ export interface DetailPlan {
 
 export async function collectPublicWithPlan(
   username: string, options: CollectPublicGitHubProfileOptions,
-  plan?: (repository: GitHubRepositoryResponse) => DetailPlan
+  plan?: (repository: GitHubRepositoryResponse) => DetailPlan,
+  cachedDelivery?: (id: string) => DeliveryRecord | undefined
 ): Promise<CollectedGitHubProfile> {
   const context = prepareGitHubCollection(username, options, "public-only");
   const { client, policy, now } = context;
@@ -114,7 +118,24 @@ export async function collectPublicWithPlan(
     const collected = await collectRepositoryBatch(client, activeRepositories, policy, plan);
     const totalOwnedRepositoryCount = await client.tryOwnedRepositoryTotal(context.username);
     client.assertActive();
-    return buildCollectedProfile(context, activeRepositories.length, collected, collected.repositories, totalOwnedRepositoryCount);
+    const result = buildCollectedProfile(context, activeRepositories.length, collected, collected.repositories, totalOwnedRepositoryCount);
+    const { level, budget } = deliveryOptions(options.collectionLevel, options.maxDetailRequests);
+    if (level !== "basic") {
+      const branches = new Map(activeRepositories.map(repo => [repo.githubId, repo.default_branch]));
+      client.startDetails(budget);
+      const records: DeliveryRecord[] = [];
+      let cacheHits = 0;
+      for (const repo of result.repositories) {
+        if (!repo.githubId || repo.visibility === "private") continue;
+        const cached = cachedDelivery?.(repo.githubId);
+        if (cached) cacheHits++;
+        records.push(cached ?? await collectDelivery(repo, branches.get(repo.githubId)!, now, level,
+          path => client.fetchJson(path), path => client.fetchText(path, { accept: githubRawAccept })));
+        throwIfCancelled(options.signal);
+      }
+      result.delivery = { level, budget, requests: client.requestsUsed, cacheHits, repositories: records };
+    }
+    return result;
   } finally { client.dispose(); }
 }
 
@@ -123,6 +144,8 @@ function prepareGitHubCollection(
 ) {
   const signal = options.signal;
   throwIfCancelled(signal);
+  const detail = deliveryOptions(options.collectionLevel, options.maxDetailRequests);
+  if (mode === "private-local" && detail.level !== "basic") throw new Error("Detailed collection is public only");
   const now = resolveEvaluationTime(options.now);
   const normalizedUsername = normalizeRequiredGitHubUsername(username);
   const requestedPolicy = options.policy ?? (mode === "private-local" ? privateLocalGitHubCollectorPolicy : defaultGitHubCollectorPolicy);
@@ -209,7 +232,7 @@ class GitHubRestClient {
   constructor(
     private readonly fetcher: GitHubCollectorFetch,
     private readonly token: string | undefined,
-    private readonly maxRequests: number,
+    private maxRequests: number,
     options: CollectPublicGitHubProfileOptions
   ) {
     this.runtime = resolveCollectorRuntime(options.runtime);
@@ -535,6 +558,13 @@ class GitHubRestClient {
   private async waitForRetry(attempt: number, signal: AbortSignal): Promise<void> {
     await runAbortable(() => this.runtime.sleep(retryDelayMilliseconds(attempt), signal), signal);
   }
+
+  startDetails(budget: number) {
+    this.maxRequests = budget;
+    this.requestCount = 0;
+  }
+
+  get requestsUsed() { return this.requestCount; }
 
   private consumeRequestBudget(path: string): void {
     if (this.requestCount >= this.maxRequests) {

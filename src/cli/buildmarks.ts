@@ -30,6 +30,7 @@ Usage: buildmarks <command> [options]
 Evaluate and refresh: --report-mode full|standard|summary|archive
 Settings: --config file, --out directory, --policy file, --project-policies file
 Card: --layout compact|detailed, --theme auto|dark|light
+Details: --collection-level basic|standard|deep, --max-detail-requests N
 Collection: --token value, --private-local, --max-api-requests N,
   --max-repositories-scanned N, --max-repositories-scored N, --activity-window-days N
 Refresh: --mode full|incremental|force-refresh, --store directory, --no-history
@@ -43,7 +44,8 @@ function historyArgs(settings: CommandSettings) {
 async function live(settings: CommandSettings, fetcher?: GitHubCollectorFetch) {
   const { username, output, collector, token, privateLocal, snapshot, command } = settings;
   if (!username) throw new Error("Specify a GitHub username or run buildmarks init <username>");
-  const options = { policy: collector, privateLocal, ...(token ? { token } : {}), ...(fetcher ? { fetcher } : {}) };
+  const options = { collectionLevel: settings.detail.level, maxDetailRequests: settings.detail.budget,
+    policy: collector, privateLocal, ...(token ? { token } : {}), ...(fetcher ? { fetcher } : {}) };
   if (privateLocal) console.error(privateLocalPublicCommitWarning);
   if (command === "collect") {
     const result = await collectGitHubSnapshot({ ...options, username });

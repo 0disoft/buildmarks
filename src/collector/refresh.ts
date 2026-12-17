@@ -14,6 +14,8 @@ import { dateAtLeastDaysOld, dateWithinDays, type CriterionReuse } from "../scor
 import { throwIfCancelled } from "../shared/cancellation.js";
 
 interface Entry {
+  delivery?: import("./delivery.js").DeliveryRecord;
+  level?: "standard" | "deep";
   filesKey: string;
   releaseKey: string;
   filesAt: number;
@@ -117,6 +119,13 @@ export async function refreshGitHub(options: RefreshOptions) {
       ...(files ? { files } : {}), ...(releases ? { releases } : {}) };
     plans.set(id, plan);
     return plan;
+  }, id => {
+    const priorEntry = prior?.entries[id];
+    const plan = plans.get(id);
+    const delivery = priorEntry?.delivery;
+    if (delivery && !delivery.unavailable.length && priorEntry.level === options.collectionLevel &&
+        plan?.files && plan.releases && fresh(Date.parse(delivery.observedAt), time, 300)) return delivery;
+    return undefined;
   });
   throwIfCancelled(collector.signal);
   const snapshot = snapshotFromCollected(collected);
@@ -166,6 +175,15 @@ export async function refreshGitHub(options: RefreshOptions) {
   const report = evaluateWithReuse(snapshot, { policy: evaluationPolicy,
     ...(projectPolicies !== undefined ? { projectPolicies } : {}),
     maxRepositories: policy.limits.maxRepositoriesScoredPerProfile }, reuse, sameMembers ? prior.areas : undefined);
+  if (collected.delivery) {
+    for (const record of collected.delivery.repositories) {
+      const entry = next.entries[record.repositoryId.slice(7)];
+      if (entry) {
+        entry.delivery = record;
+        entry.level = collected.delivery.level;
+      }
+    }
+  }
   next.areas = report.profile.dimensions;
   for (const repo of report.evaluations) {
     const entry = next.entries[repo.id.slice("github:".length)]!;

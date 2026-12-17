@@ -1,6 +1,6 @@
 # Buildmarks CLI
 
-Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.10.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
+Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.11.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
 
 ## First run
 
@@ -85,3 +85,22 @@ Library callers can pass the previous cache string to `updateHistory(snapshots, 
 ## Project policies
 
 Use `buildmarks policy list`, `policy init --preset library`, `policy validate`, `policy explain --repo github:123` and `policy diff old.json new.json`. See [project policies](project-policies.md#manage-policies-offline) for shared assignments, strict validation and comparison flags.
+
+## Collection levels
+
+```sh
+buildmarks doctor --collection-level standard --max-detail-requests 60
+buildmarks refresh octocat --collection-level deep --max-detail-requests 90
+```
+
+Use `collectionLevel` and `maxDetailRequests` in config or library options. Collection levels apply to public `collect` and `refresh`. Private-local collection supports only basic mode. Report mode controls JSON output independently.
+
+- `basic` is the default and makes no extra requests.
+- `standard` samples up to 20 completed Actions runs and 20 releases per repository. When a changelog is detected, it also checks the latest stable tag against the root CHANGELOG.md file.
+- `deep` raises each sample to 100 and counts merged pull requests among up to 100 recently updated closed pull requests.
+
+Extra requests run after basic collection with a separate budget of 60 attempts by default, including retries. Zero disables fresh detail requests. Both phases share the GitHub quota and the collection deadline. Missing data, exhausted budgets and denied access appear as unavailable. Incremental refresh reuses complete observations for less than five minutes when level, revision and cached base data match.
+
+Only completed default-branch push runs with success, failure or timeout count. Two consecutive failures in the sample flag repeated failures across workflows. This describes Actions runs and does not establish that a particular test suite ran. The release summary excludes drafts, separates prereleases and reports intervals between sampled stable publications within 365 days. A tag match is a text check. Assets and publication dates do not prove production deployment.
+
+Full, standard and archive reports include the optional `delivery` object. The analysis is informational. No project loses points for infrequent releases, unavailable workflows or low activity.

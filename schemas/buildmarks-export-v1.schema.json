@@ -4,6 +4,33 @@
   "type": "object",
   "required": ["schemaVersion", "mode", "snapshotId", "methodologyVersion", "username", "generatedAt", "visibility", "assessment", "dimensions", "selection", "status", "limitations"],
   "properties": {
+    "delivery": {
+      "type": "object",
+      "required": ["level", "requests", "budget", "cacheHits", "repositories"],
+      "properties": {
+        "level": { "enum": ["standard", "deep"] },
+        "requests": { "type": "integer", "minimum": 0 },
+        "budget": { "type": "integer", "minimum": 0 },
+        "cacheHits": { "type": "integer", "minimum": 0 },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["repositoryId", "observedAt", "configured", "ci", "releases", "changelogMatch", "unavailable"],
+            "properties": {
+              "repositoryId": { "type": "string", "pattern": "^github:[0-9]+$" },
+              "observedAt": { "type": "string", "format": "date-time" },
+              "configured": { "type": "boolean" },
+              "ci": { "type": ["object", "null"], "required": ["recentCompletedRuns", "successfulRuns", "failedRuns", "excludedRuns", "latestConclusion", "repeatedFailures"] },
+              "releases": { "type": ["object", "null"], "required": ["stable", "prereleases", "latestStableAt", "intervalsDays", "hasNotes", "hasAssets", "sampleLimited"] },
+              "changelogMatch": { "type": ["boolean", "null"] },
+              "collaboration": { "type": ["object", "null"], "required": ["closedPulls", "mergedPulls"] },
+              "unavailable": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
     "schemaVersion": { "const": "buildmarks-export/v1" },
     "mode": { "enum": ["standard", "summary", "archive"] },
     "snapshotId": { "type": "string" },

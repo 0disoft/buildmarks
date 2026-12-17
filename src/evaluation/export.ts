@@ -38,7 +38,7 @@ export function exportReport(report: EvaluationReport, mode: ReportMode = "full"
         assessment: repo.project.assessment } } : {})
     };
   });
-  const shared = { ...base, definitions, projects, views: report.views };
+  const shared = { ...base, definitions, projects, views: report.views, ...(report.delivery ? { delivery: report.delivery } : {}) };
   if (mode === "standard") return { ...shared, improvements: report.improvements ?? [] };
   return { ...shared, policy: report.policy, projectPolicies: report.projectPolicies, sourceRecord: reproduction };
 }

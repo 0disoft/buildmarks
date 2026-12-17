@@ -1,3 +1,4 @@
+import { deliveryOptions } from "../collector/delivery.js";
 import { reportMode } from "../evaluation/export.js";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -20,7 +21,7 @@ const commands = {
 
 type Command = keyof typeof commands;
 const switches = new Set(["detailed", "no-workflow", "private-local", "no-history", "demo"]);
-const fields = ["username", "output", "card", "refresh", "history", "historyDirectory",
+const fields = ["collectionLevel", "maxDetailRequests", "username", "output", "card", "refresh", "history", "historyDirectory",
   "policy", "projectPolicies", "assignments", ...numericGitHubOptions.values()];
 
 function object(value: unknown, allowed: string[]): Record<string, unknown> {
@@ -58,7 +59,7 @@ async function load(path: string, required: boolean) {
     if (key === "card") continue;
     if (key === "history") {
       if (typeof value !== "boolean") throw new Error("history must be a boolean");
-    } else if ([...numericGitHubOptions.values()].some(name => name === key)) {
+    } else if (key === "maxDetailRequests" || [...numericGitHubOptions.values()].some(name => name === key)) {
       if (!Number.isSafeInteger(value)) throw new Error("Collection limits must be integers");
     } else if (typeof value !== "string" || !value.trim()) throw new Error("Invalid setting: " + key);
   }
@@ -71,6 +72,10 @@ export async function resolveCommand(args: readonly string[]) {
   const allowed = new Set(["config", ...commands[command]]);
   if (allowed.has("project-policies")) allowed.add("assignments");
   const live = ["refresh", "collect", "doctor"].includes(command);
+  if (live) {
+    allowed.add("collection-level");
+    allowed.add("max-detail-requests");
+  }
   if (live) for (const flag of numericGitHubOptions.keys()) allowed.add(flag.slice(2));
   const flags = new Map<string, string>();
   let positional: string | undefined;
@@ -115,6 +120,11 @@ export async function resolveCommand(args: readonly string[]) {
   const card: RenderCardOptions = { layout, theme };
   const privateLocal = flags.has("private-local");
   const token = flags.get("token")?.trim();
+  const limit = flags.get("max-detail-requests");
+  if (limit !== undefined && !/^\d+$/.test(limit)) throw new Error("Expected a non-negative detail budget");
+  const detail = deliveryOptions(flags.get("collection-level") ?? config.collectionLevel,
+    limit === undefined ? config.maxDetailRequests : Number(limit));
+  if (privateLocal && detail.level !== "basic") throw new Error("Detailed collection is public only");
   if (privateLocal && (!token || !flags.has("out") || mode !== "full")) {
     throw new Error("Private-local collection needs --token, a separate explicit --out and full mode");
   }
@@ -138,7 +148,7 @@ export async function resolveCommand(args: readonly string[]) {
   if (command === "refresh" && flags.has("store") && flags.has("no-history")) throw new Error("Conflicting history options");
   const autoHistory = command === "refresh" && !flags.has("no-history") && (config.history === true || flags.has("store"));
   const snapshot = join(output, "buildmarks-snapshot.json");
-  return { command, exportMode: reportMode(flags.get("report-mode")), configPath, root, flags, files, username, output, store, mode, card, autoHistory, collector,
+  return { command, detail, exportMode: reportMode(flags.get("report-mode")), configPath, root, flags, files, username, output, store, mode, card, autoHistory, collector,
     token, privateLocal, snapshot, input: !accountCommand && positional ? resolve(positional) : snapshot } as const;
 }
 

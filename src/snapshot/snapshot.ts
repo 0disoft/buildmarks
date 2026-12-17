@@ -26,6 +26,7 @@ export interface RepositorySnapshot extends Omit<RepositoryInput, Field | Count 
 }
 
 export interface ObservationSnapshot extends Omit<ProfileInput, "repositories" | "generatedAt" | "activityAggregatesDeferred" | "repositoryCollectionFailures"> {
+  delivery?: import("../collector/delivery.js").DeliveryReport;
   schemaVersion: "buildmarks-snapshot/v1";
   snapshotId: string;
   collectedAt: string | null;
@@ -55,6 +56,7 @@ function buildSnapshot(input: ProfileInput, collected?: CollectedGitHubProfile):
   }
   const snapshot: ObservationSnapshot = {
     ...header,
+    ...(collected?.delivery ? { delivery: collected.delivery } : {}),
     schemaVersion: "buildmarks-snapshot/v1",
     snapshotId: randomUUID(),
     collectedAt: observedAt,

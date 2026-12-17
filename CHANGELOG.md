@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.11.0 - 2026-12-18
+
+- Add opt-in public Actions, release and pull request observations with a separate detail budget and five-minute incremental reuse.
+- Show unavailable observations and additional request counts in static reports. Preserve basic collection and scoring defaults.
+- Support detailed verification of 1.10.0 reports.
+
 ## v1.10.0 - 2026-12-18
 
 - Evaluate project-only checks independently of restricted profile policies.
