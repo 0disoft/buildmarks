@@ -83,3 +83,19 @@ test("trace output escapes untrusted text and never copies private free text or 
   expect(JSON.stringify(report)).not.toContain("sensitive-path");
   expect(renderStaticReportHtml(report)).not.toContain("sensitive-path");
 });
+
+test("gaps and improvements link missing examples only to checks requiring examples", () => {
+  const snapshot = importLegacyProfile({ ...fixture, repositories: [{
+    ...repo, repositoryKind: "library",
+    codebaseShape: { ...repo.codebaseShape, exampleFileCount: 0, testFileCount: 0, testToSourceRatio: 0 }
+  }] });
+  const expected = ["completeness.docs-examples", "maintainability.examples", "usability.docs-examples",
+    "usability.examples", "usability.install-examples"];
+  const policy = { ...defaultPolicy, id: "shape", criteria: [...expected, "maintainability.test-surface"] };
+  const report = evaluateSnapshot(snapshot, { policy });
+  const examples = report.improvements!.filter(item => item.action === "examples");
+  expect(examples).toHaveLength(1);
+  expect([...examples[0]!.criterionIds].sort()).toEqual(expected);
+  expect(report.gaps.gaps.flatMap(gap => gap.criterionIds ?? []).sort()).toEqual(expected);
+  for (const gap of report.gaps.gaps) expect(gap.missing).toEqual(["example or fixture files"]);
+});

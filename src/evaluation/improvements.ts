@@ -3,7 +3,7 @@ import { fields } from "../snapshot/profile-adapter.js";
 import type { CriterionAssessment, RepositoryInput } from "../shared/types.js";
 import type { compileProjectPolicies } from "./project-policy.js";
 import type { RepositoryEvaluation } from "./report.js";
-import { suggestions } from "./trace.js";
+import { missingSuggestion } from "./trace.js";
 
 export interface Improvement {
   repositoryId: string;
@@ -23,19 +23,15 @@ export function repositoryImprovements(repo: RepositoryEvaluation, input: Reposi
   for (const decision of decisions) {
     if (decision.status !== "unmet") continue;
     for (const key of decision.observationKeys) {
-      const item = observations[key];
-      if (item?.state !== "observed") continue;
-      const example = key === "codebaseShape" && decision.criterionId.endsWith("examples") &&
-        input.codebaseShape?.exampleFileCount === 0;
-      const label = example ? "example or fixture files" : suggestions[key];
-      if (!label || (!example && item.value !== false)) continue;
-      const action = example ? "examples" : key;
+      const suggestion = missingSuggestion(decision.criterionId, key, observations);
+      if (!suggestion) continue;
+      const { action, label } = suggestion;
       const existing = actions.get(action);
       if (existing) {
         existing.criterionIds.push(decision.criterionId);
         continue;
       }
-      const modified = example ? { ...input, codebaseShape: { ...input.codebaseShape!, exampleFileCount: 1 } }
+      const modified = action === "examples" ? { ...input, codebaseShape: { ...input.codebaseShape!, exampleFileCount: 1 } }
         : { ...input, [fields[key]]: true };
       const next = scoreRepository(modified, options);
       const dimensions = Object.fromEntries(Object.entries(next.dimensions).map(([key, area]) => [key, area.assessment]));

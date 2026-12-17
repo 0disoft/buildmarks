@@ -103,6 +103,22 @@ export const suggestions: Partial<Record<RepositoryObservationKey, string>> = {
   demoOrDocs: "docs or demo", packageArtifact: "package manifest"
 };
 
+export function missingSuggestion(criterionId: string, key: RepositoryObservationKey,
+  observations: EvaluationTrace["observations"]) {
+  if (key === "codebaseShape") {
+    const shape = observations.codebaseShape;
+    if (shape?.state !== "observed" || shape.value.exampleFileCount !== 0) return;
+    const check = definitions.get(criterionId)!.check;
+    if (check === "examples" || check === "docs-backed-by-examples" || check === "install-backed-by-examples") {
+      return { action: "examples", label: "example or fixture files" };
+    }
+    return;
+  }
+  const item = observations[key];
+  const label = suggestions[key];
+  if (label && item?.state === "observed" && item.value === false) return { action: key, label };
+}
+
 export function evaluatedGaps(profile: Pick<UserSignalGapsReport, "username" | "generatedAt" | "signalVisibility">,
   featured: readonly RepositoryEvaluation[]): UserSignalGapsReport {
   const gaps: SignalGap[] = [];
@@ -116,18 +132,10 @@ export function evaluatedGaps(profile: Pick<UserSignalGapsReport, "username" | "
         if (decision.status !== "unmet" || rule.dimension !== dimension) continue;
         let actionable = false;
         for (const key of decision.observationKeys) {
-          const item = observations[key];
-          if (item?.state !== "observed") continue;
-          const label = suggestions[key];
-          if (label && item.value === false) {
-            missing.add(label);
-            actionable = true;
-          }
-          if (key === "codebaseShape" && rule.check.includes("examples") &&
-              observations.codebaseShape?.state === "observed" && observations.codebaseShape.value.exampleFileCount === 0) {
-            missing.add("example or fixture files");
-            actionable = true;
-          }
+          const suggestion = missingSuggestion(decision.criterionId, key, observations);
+          if (!suggestion) continue;
+          missing.add(suggestion.label);
+          actionable = true;
         }
         if (actionable) criterionIds.push(rule.id);
       }
