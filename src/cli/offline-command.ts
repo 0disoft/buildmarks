@@ -71,6 +71,7 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
   const projectPath = options.get("--project-policies");
   const projectOptions: { projectPolicies?: ProjectPolicySet } = {};
   const assignments = options.get("--assignments");
+  if (assignments && !projectPath) throw new Error("Assignments require --project-policies");
   if (assignments) inputs.push(assignments);
   if (projectPath) {
     inputs.push(projectPath);

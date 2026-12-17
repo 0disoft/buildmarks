@@ -135,6 +135,12 @@ test("CLI saves matched artifacts, rejects policy substitution and preserves the
     const verify = () => runOffline(["verify", input, "--report", report, "--project-policies", config]);
     await evaluate();
     expect(await verify()).toContain("Matched external project policies");
+    const mapping = join(root, "assignments.json");
+    await writeFile(mapping, JSON.stringify({ [id]: "cli" }));
+    await expect(runOffline(["verify", input, "--report", report, "--assignments", mapping]))
+      .rejects.toThrow("Assignments require --project-policies");
+    await expect(runOffline(["verify", input, "--report", report, "--project-policies", config, "--assignments", mapping]))
+      .rejects.toThrow("policy");
     expect(await readFile(join(root, "buildmarks-project.svg"), "utf8")).toContain("Custom");
     const saved = await readFile(report, "utf8");
     await writeFile(config, JSON.stringify(defaultProjectPolicies));
