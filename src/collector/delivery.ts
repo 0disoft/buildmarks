@@ -1,3 +1,4 @@
+import { collectActivity, type ActivitySummary } from "./activity.js";
 import type { CollectedGitHubRepository } from "../shared/types.js";
 import { GitHubCollectorError } from "./github-errors.js";
 
@@ -44,7 +45,7 @@ function releases(value: unknown, now: number, limit: number) {
   const stable = published.filter(item => !item.preview);
   const recent = stable.filter(item => item.time <= now && item.time >= now - 365 * 86400000);
   const latest = stable[0];
-  return { tag: latest?.tag, result: { stable: stable.length, prereleases: published.length - stable.length,
+  return { tag: latest?.tag, result: { stable: stable.length, stablePublishedAt: recent.map(item => new Date(item.time).toISOString()), prereleases: published.length - stable.length,
     latestStableAt: latest ? new Date(latest.time).toISOString() : null, hasNotes: latest?.notes ?? null,
     hasAssets: latest?.assets ?? null, sampleLimited: items.length >= limit,
     intervalsDays: recent.slice(1).map((item, i) => Math.round((recent[i]!.time - item.time) / 86400000)) } };
@@ -57,6 +58,7 @@ export interface DeliveryRecord {
   ci: ReturnType<typeof runs> | null;
   releases: ReturnType<typeof releases>["result"] | null;
   changelogMatch: boolean | null;
+  activity?: ActivitySummary | null;
   collaboration?: { closedPulls: number; mergedPulls: number } | null;
   unavailable: string[];
 }
@@ -101,6 +103,9 @@ export async function collectDelivery(repo: CollectedGitHubRepository, branch: s
       if (!text) throw new Error("Missing changelog");
       return text.split(/[^a-zA-Z0-9.+-]+/).some(word => word === history.tag || word === version);
     });
+  }
+  if (level === "deep") {
+    result.activity = await read("activity", () => collectActivity(repo, base, now.getTime(), json, unavailable));
   }
   return result;
 }

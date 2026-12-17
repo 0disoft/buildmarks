@@ -123,7 +123,7 @@ export async function refreshGitHub(options: RefreshOptions) {
     const priorEntry = prior?.entries[id];
     const plan = plans.get(id);
     const delivery = priorEntry?.delivery;
-    if (delivery && !delivery.unavailable.length && priorEntry.level === options.collectionLevel &&
+    if (delivery && (options.collectionLevel !== "deep" || delivery.activity) && !delivery.unavailable.length && priorEntry.level === options.collectionLevel &&
         plan?.files && plan.releases && fresh(Date.parse(delivery.observedAt), time, 300)) return delivery;
     return undefined;
   });

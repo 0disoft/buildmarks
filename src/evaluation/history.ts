@@ -117,6 +117,47 @@ function interval(previous: RecordedReport, aligned: RecordedReport, current: Re
 
 type Point = ReturnType<typeof point>;
 type Interval = ReturnType<typeof interval>;
+function maintenance(days: number, ordered: { snapshot: ObservationSnapshot; time: number }[], intervals: Interval[]) {
+  const latest = ordered.at(-1)!;
+  const cutoff = latest.time - days * 86400000;
+  const periods = intervals.filter(item => Date.parse(item.from) >= cutoff);
+  const recovered = new Set<string>();
+  const compared = new Set<string>();
+  const releases = new Set<string>();
+  const lastRuns = new Map<string, string>();
+  let releaseSources = 0;
+  for (const { snapshot, time } of ordered) {
+    if (time < cutoff) continue;
+    for (const record of snapshot.delivery?.repositories ?? []) {
+      const id = record.repositoryId;
+      const conclusion = record.ci?.latestConclusion;
+      if (conclusion && Date.parse(record.observedAt) >= cutoff) {
+        if (lastRuns.has(id)) compared.add(id);
+        if (lastRuns.get(id) === "failure" && conclusion === "success") recovered.add(id);
+        lastRuns.set(id, conclusion);
+      }
+      if (record.releases?.stablePublishedAt) {
+        releaseSources++;
+        for (const date of record.releases.stablePublishedAt) {
+          if (Date.parse(date) > cutoff && Date.parse(date) <= latest.time) releases.add(id + "/" + date);
+        }
+      }
+    }
+  }
+  const records = latest.snapshot.delivery?.repositories ?? [];
+  const checkedIssues = records.reduce((sum, item) => sum + (item.activity?.issues.checked ?? 0), 0);
+  const count = latest.snapshot.repositories.length;
+  return {
+    days, asOf: latest.snapshot.collectedAt!, repositories: count, intervals: periods.length,
+    resolved: periods.length ? periods.reduce((n, item) => n + item.resolved, 0) : null,
+    regressed: periods.length ? periods.reduce((n, item) => n + item.regressed, 0) : null,
+    ciCompared: compared.size, ciRecovered: compared.size ? recovered.size : null,
+    stableReleases: releaseSources ? releases.size : null, checkedIssues,
+    longUnanswered: checkedIssues ? records.reduce((sum, item) => sum + (item.activity?.issues.longUnanswered ?? 0), 0) : null,
+    unavailable: count - records.filter(item => item.activity && !item.unavailable.length).length
+  };
+}
+
 interface HistoryCache {
   scope: string;
   points: Point[];
@@ -206,7 +247,8 @@ function calculateHistory(snapshots: readonly ObservationSnapshot[], policy: Eva
   const report = {
     schemaVersion: "buildmarks-history/v1" as const, username: last.profile.username, visibility,
     engineVersion: buildmarksVersion, methodologyVersion: scoringMethodologyVersion,
-    policy: last.policy, policyHash, points, intervals
+    policy: last.policy, policyHash, points, intervals,
+    ...(visibility === "public-safe" ? { maintenance: [7, 30].map(days => maintenance(days, ordered, intervals)) } : {})
   };
   return { report, last, scope, stats };
 }

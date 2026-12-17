@@ -1,3 +1,4 @@
+import { analyzeHistory, renderHistoryHtml, updateHistory } from "../src/index";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -254,6 +255,7 @@ test("optional delivery filters runs, separates releases and reuses only recent 
     if (pathname.endsWith("/releases") && searchParams.get("per_page") !== "1") return Response.json([
       release, { ...release, prerelease: true }, { ...release, draft: true }, { ...release, published_at: at(-72).toISOString() }
     ]);
+    if (pathname.endsWith("/issues")) return Response.json([]);
     if (pathname.endsWith("/pulls")) return Response.json([{ merged_at: start.toISOString() }, { merged_at: null }]);
     if (pathname.endsWith("/contents/CHANGELOG.md")) return new Response("## v2");
     if (pathname.includes("/git/trees/")) return Response.json({ truncated: false, tree:
@@ -264,8 +266,9 @@ test("optional delivery filters runs, separates releases and reuses only recent 
   expect(basic.report.delivery).toBeUndefined();
   const settings = { ...options, fetcher, collectionLevel: "deep" as const };
   const deep = await refreshGitHub({ ...settings, cache: basic.cache });
+  expect(deep.report.delivery!.repositories[0]!.activity!.issues.responseRate).toBeNull();
   expect(deep.report.profile.assessment).toEqual(basic.report.profile.assessment);
-  expect(deep.report.delivery).toMatchObject({ requests: 4, cacheHits: 0 });
+  expect(deep.report.delivery).toMatchObject({ requests: 5, cacheHits: 0 });
   expect(deep.report.delivery!.repositories[0]).toMatchObject({
     configured: true, ci: { recentCompletedRuns: 3, successfulRuns: 1, failedRuns: 2, excludedRuns: 4, repeatedFailures: true },
     releases: { stable: 2, prereleases: 1, hasAssets: true, hasNotes: true, intervalsDays: [3] },
@@ -277,7 +280,7 @@ test("optional delivery filters runs, separates releases and reuses only recent 
   const warm = await refreshGitHub({ ...settings, cache: deep.cache });
   expect(warm.report.delivery).toMatchObject({ requests: 0, cacheHits: 1 });
   const expired = await refreshGitHub({ ...settings, cache: warm.cache, now: at(1) });
-  expect(expired.report.delivery!.requests).toBe(4);
+  expect(expired.report.delivery!.requests).toBe(5);
 });
 
 test("optional failures and exhausted detail budgets preserve basic reports", async () => {
@@ -292,4 +295,59 @@ test("optional failures and exhausted detail budgets preserve basic reports", as
     expect(result.report.evaluations).toHaveLength(1);
     expect(renderStaticReportHtml(result.report)).toContain("Runs unavailable");
   }
+});
+
+test("deep public activity measures external responses, filters automation and reports maintenance periods", async () => {
+  const { options } = github(1);
+  const item = { user: { login: "outside-user" }, author_association: "NONE", state: "open",
+    created_at: at(-800).toISOString(), comments: 1 };
+  const maintainer = { user: { login: "maintainer-user" }, author_association: "MEMBER" };
+  let healthy = false;
+  const fetcher = async (url: string) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith("/issues")) return Response.json([
+      { ...item, number: 1 }, { ...item, number: 2, comments: 0 },
+      { ...item, number: 3, state: "closed" }, { ...item, number: 4, pull_request: {}, comments: 0 },
+      { ...item, number: 5, user: { login: "dependabot[bot]" } },
+      { ...item, number: 6, user: { login: "sample" } },
+      { ...item, number: 7, user: null }
+    ]);
+    if (pathname.endsWith("/comments")) return Response.json([
+      { ...maintainer, created_at: at(pathname.includes("/1/") ? -799 : -797).toISOString(), body: "private reply" },
+      { ...item, created_at: at(-800).toISOString() }
+    ]);
+    if (pathname.endsWith("/reviews")) return Response.json([{ ...maintainer, submitted_at: at(-20).toISOString() }]);
+    if (pathname.endsWith("/pulls")) return Response.json([]);
+    if (pathname.endsWith("/actions/runs")) return Response.json({ workflow_runs: [
+      { status: "completed", conclusion: healthy ? "success" : "failure", event: "push", head_branch: "main", created_at: start.toISOString() }
+    ] });
+    if (pathname.endsWith("/releases") && searchParams.get("per_page") !== "1") return Response.json([
+      { draft: false, prerelease: false, tag_name: "v2", assets: [], published_at: start.toISOString() }
+    ]);
+    return options.fetcher(url);
+  };
+  const settings = { ...options, fetcher, collectionLevel: "deep" as const };
+  const initial = await refreshGitHub(settings);
+  const activity = initial.report.delivery!.repositories[0]!.activity!;
+  expect(activity).toMatchObject({
+    excluded: { internal: 1, automation: 1, unknown: 1 },
+    issues: { total: 3, checked: 3, responded: 2, open: 2, longUnanswered: 1, medianFirstResponseMinutes: 120 },
+    pulls: { total: 1, open: 1, reviewed: 1, responded: 1, externalContributors: 1 }
+  });
+  expect(JSON.stringify(initial)).not.toMatch(/outside-user|maintainer-user|private reply/);
+  expect(renderStaticReportHtml(initial.report)).toContain("Median first response 120 min");
+  expect(verifyEvaluation(initial.snapshot, initial.report).ok).toBe(true);
+  healthy = true;
+  const next = await refreshGitHub({ ...settings, now: at(24) });
+  const snapshots = [initial.snapshot, next.snapshot];
+  const history = analyzeHistory(snapshots);
+  expect(history.maintenance!.map(summary => summary.days)).toEqual([7, 30]);
+  expect(history.maintenance![0]).toMatchObject({ ciRecovered: 1, stableReleases: 1, longUnanswered: 1, checkedIssues: 3 });
+  expect(renderHistoryHtml(history)).toContain("Last 30 days");
+  expect(updateHistory(snapshots, defaultPolicy, updateHistory([initial.snapshot]).cache).report).toEqual(history);
+  const limited = await refreshGitHub({ ...settings, maxDetailRequests: 4 });
+  const partial = limited.report.delivery!.repositories[0]!.activity!;
+  expect(partial.issues).toMatchObject({ checked: 1, responded: 0, responseRate: 0 });
+  expect(partial.pulls.responseRate).toBeNull();
+  expect(limited.report.delivery!.requests).toBe(4);
 });

@@ -1,6 +1,6 @@
 # Buildmarks CLI
 
-Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.11.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
+Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.12.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
 
 ## First run
 
@@ -104,3 +104,11 @@ Extra requests run after basic collection with a separate budget of 60 attempts 
 Only completed default-branch push runs with success, failure or timeout count. Two consecutive failures in the sample flag repeated failures across workflows. This describes Actions runs and does not establish that a particular test suite ran. The release summary excludes drafts, separates prereleases and reports intervals between sampled stable publications within 365 days. A tag match is a text check. Assets and publication dates do not prove production deployment.
 
 Full, standard and archive reports include the optional `delivery` object. The analysis is informational. No project loses points for infrequent releases, unavailable workflows or low activity.
+
+## Recurring maintenance reports
+
+```sh
+buildmarks refresh octocat --collection-level deep --max-detail-requests 120 --store out/history
+```
+
+Run this command in a scheduled workflow and restore the same trusted history directory before each run. Save it after success. Open `buildmarks-history.html` for rolling 7-day and 30-day summaries. See [sampling and limitations](activity-aggregate-methodology.md). The default budget remains 60 extra requests.

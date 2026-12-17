@@ -49,6 +49,14 @@
       },
       "minItems": 1
     },
+    "maintenance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["days", "asOf", "repositories", "intervals", "resolved", "regressed", "ciCompared", "ciRecovered", "stableReleases", "checkedIssues", "longUnanswered", "unavailable"],
+        "properties": { "days": { "enum": [7, 30] }, "asOf": { "type": "string", "format": "date-time" } }
+      }
+    },
     "intervals": {
       "type": "array",
       "items": {

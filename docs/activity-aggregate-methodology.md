@@ -1,51 +1,17 @@
-# Future Activity Checks
+# Public collaboration and maintenance
 
-Buildmarks currently leaves public issue, pull request, and outside-contributor aggregates at zero in the live collector. The fields exist, but the collection work stays deferred until the cost and interpretation are honest enough to ship.
+Deep collection summarizes public issue response traces, public pull request review traces and public external contributor traces. Basic and standard collection do not request them. The older activity fields remain deferred. Read `delivery.repositories[].activity` for the measured sample. These observations never change scores or imply hiring suitability. Buildmarks excludes private contributions and raw commit count.
 
-## Goal
+## Sampling
 
-These aggregates may eventually add context about how a public project is cared for. They must not become a popularity contest or a developer ranking.
+The public issues endpoint returns up to 100 issues and pull requests updated in the last 90 days, most recently updated first. A full page may omit older items. The collector excludes owner, member and collaborator submissions, known bots and dependency automation accounts. Unknown authors are counted separately. External PR contributors are unique authors in this sample. Open counts describe state, not whether work is overdue.
 
-Possible future inputs:
+For the first five external items of each type, the collector checks issue comments and, for pull requests, reviews. Each endpoint is limited to one page of 100. A full response page or failed request excludes that item from the response denominator. The maintainer proxy is the repository owner or an OWNER, MEMBER or COLLABORATOR association. Author replies and bots do not count. Private discussions are invisible.
 
-- public issue response traces
-- public pull request review traces
-- public external contributor traces
+Issue first-response time is the median in minutes among answered issues. An open issue with no observed maintainer response after 30 days counts as long unanswered. PR responses include maintainer comments or submitted reviews. Empty samples have null rates. A measured zero requires at least one completed check. Only aggregate activity is stored. No comment text or participant list is retained.
 
-Still out of bounds:
+## Limits and history
 
-- raw commit count
-- contribution streaks
-- follower count
-- private repositories or private contributions
-- employer work, compensation, seniority, hiring suitability, or developer worth
+Deep mode uses the existing separate detail budget, up to 20 requests per repository before retries. It shares the five-minute delivery cache and revision checks. Incomplete observations are retried on the next refresh. Budget exhaustion leaves basic results available.
 
-## Public Issue Response
-
-The useful question is simple: when people open public issues, is there a visible sign that the project is being tended?
-
-Future collection may use public issue metadata and comments to count things such as issues with a maintainer response or still-open issues without one. Those counts need age windows and repository-size context before they mean much. Private discussion, private triage, and organization-only work stay outside the boundary.
-
-## Public Pull Request Review
-
-Here the question is whether collaboration leaves a public review trail.
-
-Future collection may count the presence of public reviews or review comments at an aggregate level. Comment volume is a bad stand-in for review quality, and silence says nothing about review that happened privately or elsewhere.
-
-## External Contributors
-
-This would describe whether people other than the owner visibly participate in the public project.
-
-Future collection may use public pull request authors, contributor metadata, or issue and pull request participation. Any result must be capped and explained because an old, popular project naturally attracts more people than a new or specialized one.
-
-## API Cost Boundary
-
-These fields are deferred because collecting them can multiply API requests across every repository in a profile. Before implementation, Buildmarks must define:
-
-- endpoint list and request budget
-- cache keys and TTLs
-- stale-result behavior
-- rate-limit failure behavior
-- tests with mocked fetch only
-
-Until then, the live collector keeps the fields at zero, sets `activityAggregatesDeferred`, and says plainly in generated reports that issue replies, reviews, and outside contributors were not folded into the score. Zero here means “not collected,” not “none happened.”
+History uses the latest snapshot date as the end of rolling 7-day and 30-day windows. Resolved and regressed checks require complete intervals within the window. CI recoveries count distinct repositories observed moving from failure to success. Stable publications are deduplicated by repository and publication timestamp. Release observations are sampled. Long-unanswered counts use the latest checked sample in both windows. Missing counts appear as dashes. These summaries need no server.

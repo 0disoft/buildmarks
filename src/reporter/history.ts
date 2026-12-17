@@ -42,6 +42,13 @@ function renderInterval(interval: Interval): string {
 }
 
 export function renderHistoryHtml(report: HistoryReport): string {
+  const summaries = report.maintenance?.map(period => `<article class="item">
+    <h3>Last ${format(period.days)} days</h3>
+    <p>${format(period.repositories)} repositories · ${format(period.intervals)} complete intervals</p>
+    <p>Resolved checks ${format(period.resolved)} · Regressions ${format(period.regressed)}</p>
+    <p>CI recoveries ${format(period.ciRecovered)} of ${format(period.ciCompared)} compared · Stable releases observed ${format(period.stableReleases)}</p>
+    <p>Latest sample · Open unanswered for 30+ days ${format(period.longUnanswered)} of ${format(period.checkedIssues)} issues checked</p>
+    <p>Projects with missing or incomplete detail ${format(period.unavailable)}</p></article>`).join("");
   const rows = report.points.map(point => `<tr><th scope="row">${escapeHtml(point.collectedAt)}</th>
     <td>Score ${format(point.score)}</td><td>Reviewed ${point.selection.evaluatedCount}</td>
     <td>Missed ${point.selection.missedCount}</td><td>Private ${point.privateCount}</td></tr>`).join("");
@@ -55,7 +62,9 @@ export function renderHistoryHtml(report: HistoryReport): string {
     <p>Each row shows the full sample at collection time. Each interval compares matched public projects at the later date. A dash means no score is available.</p>
     <p>Changes in access, scanning limits or collection failures can change which projects appear. Missing projects are not assumed deleted.</p>
     ${local ? "<p>Imported local projects are matched by owner and name. Renames cannot be confirmed.</p>" : ""}
-    </header><section><h2>Snapshots</h2><table><tbody>${rows}</tbody></table></section>
+    </header>
+    ${summaries ? `<section><h2>Maintenance</h2><div class="grid">${summaries}</div></section>` : ""}
+    <section><h2>Snapshots</h2><table><tbody>${rows}</tbody></table></section>
     ${report.intervals.length ? report.intervals.slice().reverse().map(renderInterval).join("") :
       "<section><h2>Baseline recorded</h2><p>Add a later snapshot to see changes.</p></section>"}
     </main></body></html>`;

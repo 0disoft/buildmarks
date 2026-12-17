@@ -24,6 +24,18 @@
               "ci": { "type": ["object", "null"], "required": ["recentCompletedRuns", "successfulRuns", "failedRuns", "excludedRuns", "latestConclusion", "repeatedFailures"] },
               "releases": { "type": ["object", "null"], "required": ["stable", "prereleases", "latestStableAt", "intervalsDays", "hasNotes", "hasAssets", "sampleLimited"] },
               "changelogMatch": { "type": ["boolean", "null"] },
+              "activity": {
+                "type": ["object", "null"],
+                "required": ["windowDays", "sampledItems", "sampleLimited", "excluded", "issues", "pulls"],
+                "properties": {
+                  "windowDays": { "const": 90 },
+                  "sampledItems": { "type": "integer", "minimum": 0 },
+                  "sampleLimited": { "type": "boolean" },
+                  "excluded": { "type": "object", "required": ["automation", "internal", "unknown"] },
+                  "issues": { "type": "object", "required": ["total", "open", "checked", "responded", "longUnanswered", "medianFirstResponseMinutes", "responseRate"] },
+                  "pulls": { "type": "object", "required": ["total", "open", "checked", "responded", "reviewed", "externalContributors", "contributionGuide", "responseRate"] }
+                }
+              },
               "collaboration": { "type": ["object", "null"], "required": ["closedPulls", "mergedPulls"] },
               "unavailable": { "type": "array", "items": { "type": "string" } }
             }

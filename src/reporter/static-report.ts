@@ -70,6 +70,13 @@ function renderDelivery(report: EvaluationReport) {
     const ci = record.ci;
     const release = record.releases;
     const pulls = record.collaboration;
+    const activity = record.activity;
+    function sample(label: string, group: { total: number; checked: number; responded: number; open: number }) {
+      if (!group.total) return label + " · No external items observed";
+      const response = group.checked ? group.responded + " of " + group.checked + " checked received a maintainer response"
+        : "Responses unavailable";
+      return label + " · " + group.total + " external, " + group.open + " open · " + response;
+    }
     const checks = !ci ? "Runs unavailable" : !ci.recentCompletedRuns ? "No eligible runs" :
       (ci.repeatedFailures ? "Repeated failures" : "Latest " + ci.latestConclusion) +
       " · " + ci.successfulRuns + " successful, " + ci.failedRuns + " failed";
@@ -85,6 +92,14 @@ function renderDelivery(report: EvaluationReport) {
       <p>${escapeHtml(published)}</p>
       ${release ? "<p>Stable release intervals over 365 days · " + escapeHtml(intervals) + "</p>" : ""}
       ${pulls ? "<p>Merged pull requests · " + escapeHtml(pulls.mergedPulls + " of " + pulls.closedPulls + " closed") + "</p>" : ""}
+      ${activity ? `<h4>Public collaboration</h4>
+        <p>${escapeHtml(activity.sampledItems + " items updated in 90 days" + (activity.sampleLimited ? " (limited sample)" : ""))}</p>
+        <p>${escapeHtml(sample("Issues", activity.issues))}</p>
+        ${activity.issues.checked ? "<p>" + escapeHtml("Open unanswered for 30+ days · " + activity.issues.longUnanswered +
+          " · Median first response " + (activity.issues.medianFirstResponseMinutes === null ? "unavailable" : activity.issues.medianFirstResponseMinutes + " min")) + "</p>" : ""}
+        <p>${escapeHtml(sample("Pull requests", activity.pulls))}</p>
+        <p>${escapeHtml("External PR authors " + activity.pulls.externalContributors + " · Reviewed " +
+          (activity.pulls.checked ? activity.pulls.reviewed : "unknown") + " · Contribution guide " + (activity.pulls.contributionGuide ? "found" : "not detected"))}</p>` : ""}
       ${gaps ? "<p>" + escapeHtml(gaps) + "</p>" : ""}
       <small>Observed ${escapeHtml(record.observedAt)}</small></article>`;
   }).join("");
