@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyzeHistory, updateHistory, defaultPolicy, importLegacyProfile, renderHistoryCard, renderHistoryHtml } from "../src/index";
 import { privateLocalSignalVisibility } from "../src/legacy";
+import { runBuildmarks } from "../src/cli/buildmarks";
 import { runOffline } from "../src/cli/offline";
 
 const fixture = JSON.parse(readFileSync("fixtures/example-public-profile.json", "utf8"));
@@ -159,4 +160,39 @@ test("history reuses identical intervals and invalidates both neighbors of an ed
   const changed = updateHistory(days, policy, warm.cache);
   expect(changed.stats.reusedIntervals).toBe(0);
   expect(changed.report).toEqual(analyzeHistory(days, policy));
+});
+
+test("indexed history reads an inclusive window, verifies older files and rebuilds damaged indexes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "buildmarks-window-"));
+  try {
+    const store = join(root, "archive");
+    const input = join(root, "latest.json");
+    const run = (...args: string[]) => runBuildmarks(["history", input, "--store", store, "--out", root, ...args]);
+    const points = [snapshot(1), snapshot(10), snapshot(11)];
+    for (const item of points) {
+      await writeFile(input, JSON.stringify(item));
+      await run();
+    }
+    const files = await readdir(store, { recursive: true });
+    const index = join(store, files.find(path => path.endsWith(".history-index.json"))!);
+    const oldest = join(store, files.find(path => path.endsWith(Date.parse(points[0]!.collectedAt!) + ".snapshot.json"))!);
+    const output = join(root, "buildmarks-history.json");
+    await writeFile(oldest, "{");
+    await run("--since", "1d");
+    const saved = await readFile(output, "utf8");
+    expect(JSON.parse(saved)).toEqual(JSON.parse(JSON.stringify(analyzeHistory(points.slice(1)))));
+    await expect(run("--since", "1d", "--verify-store")).rejects.toThrow("Invalid history");
+    await writeFile(oldest, JSON.stringify(snapshot(1)));
+    await expect(run("--verify-store")).rejects.toThrow("hash mismatch");
+    expect(await readFile(output, "utf8")).toBe(saved);
+    await writeFile(oldest, JSON.stringify(points[0]));
+    await writeFile(index, "{");
+    await run("--since", "1d");
+    expect(JSON.parse(await readFile(index, "utf8")).data.entries).toHaveLength(3);
+    await run("--verify-store");
+    expect(JSON.parse(await readFile(output, "utf8")).points).toHaveLength(3);
+    await expect(run("--since", "0d")).rejects.toThrow("positive duration");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

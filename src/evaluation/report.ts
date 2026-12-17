@@ -55,8 +55,8 @@ export function evaluateSnapshot(snapshot: ObservationSnapshot, options: Evaluat
   return evaluateWithReuse(snapshot, options);
 }
 
-export function evaluateWithReuse(snapshot: ObservationSnapshot, options: EvaluationOptions,
-  cached?: ReadonlyMap<string, CriterionReuse>, priorAreas?: Record<string, ScoreAssessment>): RecordedReport {
+export function scoreSnapshot(snapshot: ObservationSnapshot, options: EvaluationOptions,
+  cached?: ReadonlyMap<string, CriterionReuse>, priorAreas?: Record<string, ScoreAssessment>) {
   const input = profileFromSnapshot(snapshot);
   const snapshots = new Map(input.repositories.map((repo, index) => [repo, snapshot.repositories[index]!]));
   const reuse = new Map<RepositoryInput, CriterionReuse>();
@@ -72,18 +72,35 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
   const assessProject = projectPolicies === undefined ? undefined :
     compileProjectPolicies(projectPolicies, new Set(snapshot.repositories.map(repo => repo.id)));
   const compiled = compilePolicy(policy);
-  const { profile, evaluated, displayed } = evaluateProfile(input, {
+  const result = evaluateProfile(input, {
     ...compiled,
     ...(options.now ? { now: options.now } : {}),
     ...(options.maxRepositories === undefined ? {} : { maxRepositories: options.maxRepositories })
   }, reuse, priorAreas);
+  const scoring = { ...compiled, now: new Date(result.profile.generatedAt) };
+  return { ...result, snapshots, policy, projectPolicies, assessProject, scoring };
+}
+
+// History and simulations need decisions and project totals but no published evidence or suggestions.
+export function scoreDetails(id: string, scored: RepoSignalV2, input: RepositoryInput,
+  context: ReturnType<typeof scoreSnapshot>): RepositoryEvaluation {
+  const { dimensions, overall, evidenceLedger, evidence, weight, ...result } = scored;
+  const repo: RepositoryEvaluation = { ...result, id, evidence: [],
+    dimensions: Object.fromEntries(signalDimensions.map(key => [key, dimensions[key].assessment])) };
+  if (context.assessProject) repo.project = context.assessProject(repo, input, context.scoring.now);
+  return repo;
+}
+
+export function evaluateWithReuse(snapshot: ObservationSnapshot, options: EvaluationOptions,
+  cached?: ReadonlyMap<string, CriterionReuse>, priorAreas?: Record<string, ScoreAssessment>): RecordedReport {
+  const { profile, evaluated, displayed, snapshots, policy, projectPolicies, assessProject, scoring } =
+    scoreSnapshot(snapshot, options, cached, priorAreas);
   function withScope(score: ScoreAssessment, areas: Record<string, ScoreAssessment>, provisional = false) {
     return measured(score, policy.dimensions.map(({ id, weight }) => ({ id, weight, assessment: areas[id]! })), provisional);
   }
   const highlights = new Set(profile.evidence);
   const highlightIds: string[] = [];
   const improvements: Improvement[] = [];
-  const scoring = { ...compiled, now: new Date(profile.generatedAt) };
   const evaluations = evaluated.map(({ input: repository, scored }): RepositoryEvaluation => {
     const source = snapshots.get(repository)!;
     const id = source.id;

@@ -14,7 +14,7 @@ import { privateLocalPublicCommitWarning } from "../shared/private-local-warning
 
 const usage = `evaluate <snapshot.json> [--policy file] [--project-policies file] [--project id] [--at ISO] [--out directory]
 compare-policies <snapshot.json> [--before file] --after file [--at ISO] [--out directory]
-history <snapshot.json> (--previous file | --store directory) [--policy file] [--out directory]
+history <snapshot.json> (--previous file | --store directory) [--since 90d] [--verify-store] [--policy file] [--out directory]
 verify <snapshot.json> --report file [--policy file] [--project-policies file]`;
 
 export async function readJson(path: string): Promise<unknown> {
@@ -45,15 +45,21 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
   }
   const detailed = command === "verify" && flags.at(-1) === "--detailed";
   if (detailed) flags.pop();
-  const allowed = command === "history" ? ["--project-policies", "--store", "--previous", "--policy", "--out"] :
+  const allowed = command === "history" ? ["--since", "--project-policies", "--store", "--previous", "--policy", "--out"] :
     command === "verify" ? ["--report", "--policy", "--project-policies"] :
     command === "evaluate" ? ["--report-mode", "--policy", "--project-policies", "--project", "--out", "--at"] : ["--before-projects", "--after-projects", "--before", "--after", "--out", "--at"];
   if (allowed.includes("--project-policies")) allowed.push("--assignments");
   const options = new Map<string, string>();
-  for (let i = 0; i < flags.length; i += 2) {
+  for (let i = 0; i < flags.length;) {
     const key = flags[i]!;
+    if (command === "history" && key === "--verify-store" && !options.has(key)) {
+      options.set(key, "true");
+      i++;
+      continue;
+    }
     if (!allowed.includes(key) || options.has(key) || isMissingOptionValue(flags[i + 1])) throw new Error(usage);
     options.set(key, flags[i + 1]!);
+    i += 2;
   }
   const value = await readJson(input);
   const snapshot = demo ? importLegacyProfile(value) : parseSnapshot(value);

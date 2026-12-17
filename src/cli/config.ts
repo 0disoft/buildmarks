@@ -15,13 +15,13 @@ const commands = {
   refresh: ["resume", "report-mode", "username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode", "no-history"],
   evaluate: ["report-mode", "out", "layout", "theme", "policy", "project-policies", "project", "at", "demo"],
   compare: ["before-projects", "after-projects", "out", "before", "after", "at"],
-  history: ["project-policies", "out", "previous", "store", "policy"],
+  history: ["since", "verify-store", "project-policies", "out", "previous", "store", "policy"],
   simulate: ["repo", "add", "out", "policy", "project-policies", "at"],
   verify: ["detailed", "out", "report", "policy", "project-policies"]
 };
 
 type Command = keyof typeof commands;
-const switches = new Set(["resume", "detailed", "no-workflow", "private-local", "no-history", "demo"]);
+const switches = new Set(["verify-store", "resume", "detailed", "no-workflow", "private-local", "no-history", "demo"]);
 const fields = ["include", "budgetMode", "collectionLevel", "maxDetailRequests", "username", "output", "card", "refresh", "history", "historyDirectory",
   "policy", "projectPolicies", "assignments", ...numericGitHubOptions.values()];
 

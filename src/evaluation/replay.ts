@@ -16,6 +16,10 @@ export function parseInstant(value: string): Date {
 }
 
 export function replaySnapshot(snapshot: ObservationSnapshot, options: EvaluationOptions = {}): RecordedReport {
+  return evaluateSnapshot(snapshot, { ...options, now: replayTime(snapshot, options) });
+}
+
+export function replayTime(snapshot: ObservationSnapshot, options: EvaluationOptions) {
   if (options.now === undefined && !snapshot.collectedAt) {
     throw new Error("Snapshot has no collection time. Supply now or --at.");
   }
@@ -31,7 +35,7 @@ export function replaySnapshot(snapshot: ObservationSnapshot, options: Evaluatio
       if (item.state === "observed") parseInstant(item.value);
     }
   }
-  return evaluateSnapshot(snapshot, { ...options, now });
+  return now;
 }
 
 export type VerificationResult =

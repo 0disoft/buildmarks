@@ -34,7 +34,7 @@ export interface ScoreUserProfileOptions extends ScoreRepoOptions {
   maxRepositories?: number;
 }
 
-interface EvaluatedRepository {
+export interface EvaluatedRepository {
   input: RepositoryInput;
   scored: RepoSignalV2;
 }
@@ -95,7 +95,7 @@ export function evaluateProfile(input: ProfileInput, options: ScoreUserProfileOp
     evidenceLedger,
     limitations: buildLimitations(input, collection, evaluated.length, displayed.length, assessment)
   };
-  return { profile, evaluated, displayed };
+  return { profile, evaluated, displayed, collection };
 }
 
 function prepareProfileCollection(input: ProfileInput) {
@@ -123,7 +123,7 @@ function prepareProfileCollection(input: ProfileInput) {
 
 type ProfileCollection = ReturnType<typeof prepareProfileCollection>;
 
-function assessProfile(evaluated: readonly EvaluatedRepository[], collection: ProfileCollection,
+export function assessProfile(evaluated: readonly EvaluatedRepository[], collection: ProfileCollection,
   weights = repositoryOverallWeights, areas: Partial<Record<SignalDimension, ScoreAssessment>> = {}) {
   const { collectionStatus, collectionCheckedRatio } = collection;
   const dimensionAssessments = Object.fromEntries(

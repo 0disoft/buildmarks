@@ -25,7 +25,7 @@ Usage: buildmarks <command> [options]
   refresh [username]    Generate snapshot, profile card and HTML/JSON reports
   evaluate [snapshot]   Evaluate offline [--demo] [--project id] [--at ISO]
   compare [snapshot]    Compare policies [--before file] --after file [--at ISO]
-  history [snapshot]    Track changes [--previous file | --store directory]
+  history [snapshot]    Track changes [--previous file | --store directory] [--since 90d] [--verify-store]
   simulate [snapshot]   Preview --repo id --add ci,tests [--at ISO] without writing files
   verify [snapshot]     Replay and verify [--report file] [--detailed]
 
@@ -120,7 +120,11 @@ export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCol
   if (command === "verify") offline.push("--report", flags.get("report") ?? join(output, "buildmarks-report.json"));
   else offline.push("--out", output);
   if (flags.has("detailed")) offline.push("--detailed");
-  if (command === "history") offline.push(...historyArgs(settings));
+  if (command === "history") {
+    offline.push(...historyArgs(settings));
+    if (flags.has("since")) offline.push("--since", flags.get("since")!);
+    if (flags.has("verify-store")) offline.push("--verify-store");
+  }
   for (const [key, path] of files) offline.push("--" + key, path);
   for (const key of ["before-projects", "after-projects", "before", "after", "at", "project", "report-mode"]) {
     const value = flags.get(key);

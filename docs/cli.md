@@ -1,6 +1,6 @@
 # Buildmarks CLI
 
-Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.14.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
+Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.15.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
 
 ## First run
 
@@ -78,7 +78,11 @@ The library equivalent is `exportReport(report, mode)`. The [lightweight schema]
 
 Each check stores the zero-based definition index, applicability, observed value, awarded points and available points in that order. Null observations stay null. The archive source record refers to the original full report. Keep snapshots and full reports for independent replay. Compact exports cannot replace snapshots in the history store.
 
-`history --store` maintains a disposable `.history-cache.json` per account and visibility. Existing snapshots are still read and hashed. Matching adjacent hashes reuse intervals. Engine, methodology or policy changes force recalculation. Keep caches in trusted local storage with the same access restrictions as the input snapshots. A checksum detects accidental damage and does not authenticate the writer.
+`history --store` maintains a disposable `.history-cache.json` per account and visibility. By default all snapshots are read and hashed. A checksummed `.history-index.json` records collection times, snapshot IDs and hashes. Missing or damaged indexes are rebuilt from the archive. A missing indexed file or a changed hash stops publication.
+
+Use `buildmarks history --store out/history --since 90d` to include only snapshots from the last 90 days through the input timestamp, including both endpoints. With a valid index, older indexed files are skipped. Intervals and maintenance summaries use only the selected points. The archive remains intact. Add `--verify-store` to read and check every file for this account and visibility and regenerate the selected report without cached intervals. Both options require store mode.
+
+Matching adjacent hashes reuse intervals. Engine, methodology or policy changes force recalculation. Keep caches in trusted local storage with the same access restrictions as the input snapshots. A checksum detects accidental damage and does not authenticate the writer.
 
 Library callers can pass the previous cache string to `updateHistory(snapshots, policy, cache)` and save the new `cache` after accepting the `report`. The returned `stats` count evaluations and reused intervals. `analyzeHistory` remains the full calculation.
 

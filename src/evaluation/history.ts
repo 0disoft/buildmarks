@@ -4,11 +4,11 @@ import { aggregateScoreAssessments } from "../scoring/assessment.js";
 import { signalDimensions, type CriterionAssessment, type SignalDimension } from "../shared/types.js";
 import type { ObservationSnapshot } from "../snapshot/snapshot.js";
 import { compilePolicy, defaultPolicy, type EvaluationPolicy } from "./policy.js";
-import { parseInstant, replaySnapshot } from "./replay.js";
-import type { RepositoryEvaluation } from "./report.js";
+import { parseInstant, replayTime } from "./replay.js";
+import { scoreDetails, scoreSnapshot, type RepositoryEvaluation } from "./report.js";
 import { buildmarksVersion } from "../shared/version.js";
 import { scoringMethodologyVersion } from "../shared/types.js";
-import { digest, type RecordedReport } from "./digest.js";
+import { digest } from "./digest.js";
 
 function scoreChange(before: number | null, after: number | null) {
   return { before, after, delta: before === null || after === null ? null : after - before };
@@ -45,16 +45,32 @@ function summarize(repos: RepositoryEvaluation[], weights: Record<SignalDimensio
   return { overall: overall.score, areas };
 }
 
-function point(report: RecordedReport) {
+function historyScore(snapshot: ObservationSnapshot, policy: EvaluationPolicy, now: Date, projectPolicies?: ProjectPolicySet) {
+  const options = { policy, now, ...(projectPolicies ? { projectPolicies } : {}) };
+  replayTime(snapshot, options);
+  const context = scoreSnapshot(snapshot, options);
+  const { username, generatedAt, resultStatus, selection, assessment } = context.profile;
+  return {
+    snapshotId: snapshot.snapshotId, snapshotHash: digest(snapshot), policy,
+    profile: { username, generatedAt, resultStatus, selection,
+      score: resultStatus === "unavailable" ? null : assessment.score },
+    evaluations: context.evaluated.map(({ input, scored }) =>
+      scoreDetails(context.snapshots.get(input)!.id, scored, input, context))
+  };
+}
+
+type HistoryScore = ReturnType<typeof historyScore>;
+
+function point(report: HistoryScore) {
   return {
     snapshotId: report.snapshotId, collectedAt: report.profile.generatedAt,
-    snapshotHash: report.reproduction.snapshotHash, score: report.profile.assessment.score,
+    snapshotHash: report.snapshotHash, score: report.profile.score,
     status: report.profile.resultStatus, selection: report.profile.selection,
     privateCount: report.evaluations.filter(repo => repo.signalVisibility?.privateRepositoriesIncluded).length
   };
 }
 
-function publicProjects(report: RecordedReport) {
+function publicProjects(report: HistoryScore) {
   return new Map(report.evaluations.filter(repo => !repo.signalVisibility?.privateRepositoriesIncluded)
     .map(repo => [repo.id, repo]));
 }
@@ -63,7 +79,7 @@ function unmatched(left: Map<string, RepositoryEvaluation>, right: Map<string, R
   return [...left.values()].filter(item => !right.has(item.id)).map(({ id, owner, name }) => ({ id, owner, name }));
 }
 
-function interval(previous: RecordedReport, aligned: RecordedReport, current: RecordedReport,
+function interval(previous: HistoryScore, aligned: HistoryScore, current: HistoryScore,
   weights: Record<SignalDimension, number>) {
   const old = publicProjects(previous);
   const baseline = publicProjects(aligned);
@@ -162,7 +178,7 @@ interface HistoryCache {
   scope: string;
   points: Point[];
   intervals: Interval[];
-  last: RecordedReport;
+  last: HistoryScore;
 }
 
 function readCache(raw: string | undefined, scope: string): HistoryCache | undefined {
@@ -170,7 +186,7 @@ function readCache(raw: string | undefined, scope: string): HistoryCache | undef
   try {
     const { data, checksum } = JSON.parse(raw) as { data: HistoryCache; checksum: string };
     if (data.scope === scope && digest(data) === checksum && data.points.length === data.intervals.length + 1 &&
-        data.last.reproduction.snapshotHash === data.points.at(-1)?.snapshotHash) return data;
+        data.last.snapshotHash === data.points.at(-1)?.snapshotHash) return data;
   } catch {
     // A damaged cache is disposable. Snapshot validation is independent.
   }
@@ -208,7 +224,7 @@ function calculateHistory(snapshots: readonly ObservationSnapshot[], policy: Eva
     return { snapshot, time: parseInstant(snapshot.collectedAt).getTime() };
   }).sort((a, b) => a.time - b.time);
   const policyHash = digest(policy);
-  const scope = digest({ format: 1, policyHash, projectPolicies, buildmarksVersion, scoringMethodologyVersion, visibility,
+  const scope = digest({ format: 2, policyHash, projectPolicies, buildmarksVersion, scoringMethodologyVersion, visibility,
     account: first.username.trim().toLowerCase() });
   const saved = readCache(cache, scope);
   const priorPoints = new Map(saved?.points.map(item => [item.snapshotHash, item]));
@@ -217,11 +233,10 @@ function calculateHistory(snapshots: readonly ObservationSnapshot[], policy: Eva
   const stats = { evaluations: 0, reusedIntervals: 0 };
   const points: Point[] = [];
   const intervals: Interval[] = [];
-  const settings = { policy, includeTrace: false, ...(projectPolicies ? { projectPolicies } : {}) };
-  let previous: RecordedReport | undefined;
+  let previous: HistoryScore | undefined;
   function evaluate(snapshot: ObservationSnapshot, time: number) {
     stats.evaluations++;
-    return replaySnapshot(snapshot, { ...settings, now: new Date(time) });
+    return historyScore(snapshot, policy, new Date(time), projectPolicies);
   }
   for (const [index, { snapshot, time }] of ordered.entries()) {
     const prior = ordered[index - 1];
@@ -229,7 +244,7 @@ function calculateHistory(snapshots: readonly ObservationSnapshot[], policy: Eva
     const hash = saved ? digest(snapshot) : "";
     const cachedPoint = priorPoints.get(hash);
     const cachedInterval = prior && priorIntervals.get(points[index - 1]!.snapshotHash + hash);
-    let current = saved?.last.reproduction.snapshotHash === hash ? saved.last : undefined;
+    let current = saved?.last.snapshotHash === hash ? saved.last : undefined;
     if (!cachedPoint || (prior && !cachedInterval) || index === ordered.length - 1) {
       current ??= evaluate(snapshot, time);
     }

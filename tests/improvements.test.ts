@@ -62,3 +62,27 @@ test("simulate CLI only returns JSON even with automatic history enabled", async
     await rm(root, { force: true, recursive: true });
   }
 });
+
+test("incremental simulation matches full replay across combined and already present additions", () => {
+  const settings = { maxRepositories: 1 };
+  const before = replaySnapshot(snapshot, settings);
+  for (const actions of [["ci"], ["usageGuide", "tests", "ci"], ["readme", "license"]] as const) {
+    const candidate = structuredClone(snapshot);
+    const target = candidate.repositories[2]!;
+    for (const key of actions) {
+      const item = target.observations[key];
+      if (item.state !== "observed") throw new Error("Missing fixture observation");
+      item.value = true;
+    }
+    const after = replaySnapshot(candidate, settings);
+    const result = simulateImprovements(snapshot, target.id, actions, settings);
+    const original = before.evaluations.find(repo => repo.id === target.id)!;
+    const updated = after.evaluations.find(repo => repo.id === target.id)!;
+    expect(result.repository.after).toBe(updated.assessment.score);
+    expect(result.profile.after).toBe(after.profile.assessment.score);
+    expect(result.project?.after).toBe(updated.project?.assessment.score);
+    const previous = new Map(original.trace!.decisions.map(d => [d.criterionId, d.status]));
+    expect(result.changedCriteria).toEqual(updated.trace!.decisions.flatMap(({ criterionId, status }) =>
+      status === previous.get(criterionId) ? [] : [{ criterionId, before: previous.get(criterionId), after: status }]));
+  }
+});

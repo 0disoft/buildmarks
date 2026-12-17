@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.15.0 - 2026-12-18
+
+- Reuse unchanged checks and profile dimensions when simulating additions.
+- Skip full report generation for simulations and history.
+- Index archived snapshots and support inclusive history windows with `--since 90d` and complete archive checks with `--verify-store`.
+
 ## v1.14.0 - 2026-12-18
 
 - Schedule CI and releases across all repositories before activity lists, pull requests, responses and changelogs.
