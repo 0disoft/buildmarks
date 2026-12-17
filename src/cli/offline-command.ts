@@ -44,8 +44,6 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
   if (!input || isMissingOptionValue(input) || !["evaluate", "compare-policies", "verify", "history"].includes(command ?? "")) {
     throw new Error(usage);
   }
-  const detailed = command === "verify" && flags.at(-1) === "--detailed";
-  if (detailed) flags.pop();
   const allowed = command === "history" ? ["--maintenance-card", "--since", "--project-policies", "--store", "--previous", "--policy", "--out"] :
     command === "verify" ? ["--report", "--policy", "--project-policies"] :
     command === "evaluate" ? ["--report-mode", "--policy", "--project-policies", "--project", "--out", "--at"] : ["--before-projects", "--after-projects", "--before", "--after", "--out", "--at"];
@@ -53,7 +51,10 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
   const options = new Map<string, string>();
   for (let i = 0; i < flags.length;) {
     const key = flags[i]!;
-    if (((command === "history" && key === "--verify-store") || (command === "evaluate" && key === "--split-html")) && !options.has(key)) {
+    const isSwitch = (command === "history" && key === "--verify-store") ||
+      (command === "evaluate" && key === "--split-html") ||
+      (command === "verify" && key === "--detailed");
+    if (isSwitch && !options.has(key)) {
       options.set(key, "true");
       i++;
       continue;
@@ -83,7 +84,7 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
     const expected = await policy("--policy");
     const report = await readJson(path) as EvaluationReport;
     const policies = { ...projectOptions, ...(expected ? { policy: expected } : {}) };
-    if (detailed) {
+    if (options.has("--detailed")) {
       const result = verifyEvaluationDetailed(snapshot, report, policies);
       if (result.status === "verified" || result.status === "equivalent") return JSON.stringify(result);
       throw new Error(JSON.stringify(result));

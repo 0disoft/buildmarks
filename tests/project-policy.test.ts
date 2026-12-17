@@ -135,6 +135,9 @@ test("CLI saves matched artifacts, rejects policy substitution and preserves the
     const verify = () => runOffline(["verify", input, "--report", report, "--project-policies", config]);
     await evaluate();
     expect(await verify()).toContain("Matched external project policies");
+    const detailed = () => runBuildmarks(["verify", input, "--report", report, "--project-policies", config, "--detailed"]);
+    expect(JSON.parse(await detailed())).toEqual({ status: "verified" });
+    await expect(runOffline(["verify", input, "--detailed", "--report", report, "--detailed"])).rejects.toThrow();
     const mapping = join(root, "assignments.json");
     await writeFile(mapping, JSON.stringify({ [id]: "cli" }));
     await expect(runOffline(["verify", input, "--report", report, "--assignments", mapping]))
@@ -145,6 +148,7 @@ test("CLI saves matched artifacts, rejects policy substitution and preserves the
     const saved = await readFile(report, "utf8");
     await writeFile(config, JSON.stringify(defaultProjectPolicies));
     await expect(verify()).rejects.toThrow("policy");
+    await expect(detailed()).rejects.toThrow('"reason":"policy"');
     await writeFile(config, "{}");
     await expect(evaluate()).rejects.toThrow();
     expect(await readFile(report, "utf8")).toBe(saved);
