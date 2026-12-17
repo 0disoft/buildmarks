@@ -2,11 +2,11 @@ import { constants } from "node:fs";
 import { access, lstat, mkdir, stat } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import { compilePolicy, type EvaluationPolicy } from "../evaluation/policy.js";
-import { compileProjectPolicies, type ProjectPolicySet } from "../evaluation/project-policy.js";
+import { type ProjectPolicySet } from "../evaluation/project-policy.js";
 import { buildmarksVersion, parseSnapshot, replaySnapshot } from "../index.js";
 import { githubRequestPolicy } from "../collector/request-policy.js";
 import type { CommandSettings } from "./config.js";
-import { readJson } from "./offline-command.js";
+import { readJson, readProjectSet } from "./offline-command.js";
 import { assertInputNotReplaced } from "./input-output.js";
 import { withOutputLocks } from "./output-lock.js";
 import { writeTextFilesAsSet } from "./write-output.js";
@@ -68,9 +68,7 @@ export async function readPolicies(settings: CommandSettings) {
     compilePolicy(policies.policy);
   }
   if (projects) {
-    policies.projectPolicies = await readJson(projects) as ProjectPolicySet;
-    const assignments = policies.projectPolicies?.byRepository ?? {};
-    compileProjectPolicies(policies.projectPolicies, new Set(Object.keys(assignments)));
+    policies.projectPolicies = await readProjectSet(projects, settings.files.get("assignments"));
   }
   return policies;
 }

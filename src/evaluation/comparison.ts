@@ -1,3 +1,4 @@
+import { projectChange, type ProjectPolicySet } from "./project-policy.js";
 import { signalDimensions, type ScoreAssessment, type DimensionAssessment } from "../shared/types.js";
 import { replaySnapshot } from "./replay.js";
 import type { ObservationSnapshot } from "../snapshot/snapshot.js";
@@ -6,6 +7,8 @@ import type { RecordedReport } from "./digest.js";
 
 export interface ComparisonOptions {
   before?: EvaluationPolicy;
+  beforeProjects?: ProjectPolicySet;
+  afterProjects?: ProjectPolicySet;
   after: EvaluationPolicy;
   now?: Date;
 }
@@ -38,12 +41,13 @@ function describe(report: RecordedReport) {
 export function comparePolicies(snapshot: ObservationSnapshot, options: ComparisonOptions) {
   if (!options.after) throw new Error("Supply an after policy");
   const settings = { includeTrace: false, ...(options.now === undefined ? {} : { now: options.now }) };
-  const before = replaySnapshot(snapshot, { ...settings, policy: options.before ?? defaultPolicy });
-  const after = replaySnapshot(snapshot, { ...settings, policy: options.after });
+  const before = replaySnapshot(snapshot, { ...settings, ...(options.beforeProjects ? { projectPolicies: options.beforeProjects } : {}), policy: options.before ?? defaultPolicy });
+  const after = replaySnapshot(snapshot, { ...settings, ...(options.afterProjects ? { projectPolicies: options.afterProjects } : {}), policy: options.after });
   const byId = new Map(after.evaluations.map(item => [item.id, item]));
   const evaluations = before.evaluations.map(left => {
     const right = byId.get(left.id)!;
     return {
+      project: projectChange(left, right),
       id: left.id, owner: left.owner, name: left.name,
       overall: change(left.assessment.score, right.assessment.score),
       dimensions: dimensions(left.dimensions, right.dimensions).map(row => {

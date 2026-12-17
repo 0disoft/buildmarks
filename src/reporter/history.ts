@@ -2,7 +2,7 @@ import type { HistoryReport } from "../evaluation/history.js";
 import { dimensionLabels } from "../shared/types.js";
 import { privateLocalPublicCommitWarning } from "../shared/private-local-warning.js";
 import { escapeHtml, reportStyles } from "./static-report.js";
-import { cells, format } from "./comparison.js";
+import { cells, format, renderProjectChange } from "./comparison.js";
 
 type Interval = HistoryReport["intervals"][number];
 const labels = { maintained: "Maintained", resolved: "Resolved", regressed: "Regressed", coverage: "Evidence changed", applicability: "Scope changed" };
@@ -28,6 +28,7 @@ function renderInterval(interval: Interval): string {
       ? `${format(project.overall.before)} → ${format(project.overall.after)} · Change ${format(project.overall.delta, true)}`
       : "Excluded from the score comparison · " + reason;
     return `<article><h3>${escapeHtml(title)}</h3><p>${summary}</p>
+      ${renderProjectChange(project.project)}
       ${project.timeChecks.length ? `<p>Effect of time alone · ${format(project.timeEffect.before)} → ${format(project.timeEffect.after)}</p>` : ""}
       ${changes ? "<ul>" + changes + "</ul>" : "<p>No check changed.</p>"}</article>`;
   }).join("");

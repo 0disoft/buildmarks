@@ -1,3 +1,5 @@
+import { analyzeHistory, comparePolicies, updateHistory } from "../src/index";
+import { runBuildmarks } from "../src/cli/buildmarks";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -90,7 +92,9 @@ test("invalid configurations never substitute a default or execute code", () => 
   ]) expect(() => evaluateSnapshot(snapshot, { projectPolicies: invalid as ProjectPolicySet })).toThrow();
   const limited = { ...defaultPolicy, id: "limited", criteria: ["shipping.release"] };
   expect(evaluateSnapshot(snapshot, { policy: limited }).evaluations[0]!.project).toBeUndefined();
-  expect(() => evaluateSnapshot(snapshot, { policy: limited, projectPolicies: rules() })).toThrow("omitted");
+  const combined = evaluateSnapshot(snapshot, { policy: limited, projectPolicies: rules() });
+  expect(combined.profile).toEqual(evaluateSnapshot(snapshot, { policy: limited }).profile);
+  expect(combined.evaluations[0]!.project).toEqual(evaluateSnapshot(snapshot, { projectPolicies: rules() }).evaluations[0]!.project);
 });
 
 test("verification binds external rules and recomputes scores even if a result hash is rewritten", () => {
@@ -138,6 +142,65 @@ test("CLI saves matched artifacts, rejects policy substitution and preserves the
     await writeFile(config, "{}");
     await expect(evaluate()).rejects.toThrow();
     expect(await readFile(report, "utf8")).toBe(saved);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("every preset remains independent of restricted profile checks and replays", () => {
+  const limited = { ...defaultPolicy, id: "limited", criteria: ["maintainability.tests"] };
+  const profile = replaySnapshot(snapshot, { policy: limited }).profile;
+  for (const preset of officialProjectPolicies) {
+    const projectPolicies = { ...defaultProjectPolicies, byRepository: { [id]: preset.id } };
+    const result = replaySnapshot(snapshot, { policy: limited, projectPolicies });
+    expect(result.profile).toEqual(profile);
+    expect(result.evaluations[0]!.project).toEqual(replaySnapshot(snapshot, { projectPolicies }).evaluations[0]!.project);
+    expect(verifyEvaluation(snapshot, result, { policy: limited, projectPolicies })).toEqual({ ok: true });
+  }
+});
+
+test("policy changes expose criteria and suppress deltas while history reuses matching policies", () => {
+  const next = rules({ ...policy, version: "2.0.0", dimensions: [
+    { ...policy.dimensions[0]!, criteria: ["maintainability.ci"] }
+  ] });
+  const diff = comparePolicies(snapshot, { after: defaultPolicy, beforeProjects: rules(), afterProjects: next });
+  const change = diff.evaluations[0]!.project!;
+  expect(change.comparable).toBe(false);
+  expect(change.dimensions[0]).toMatchObject({ delta: null, added: ["maintainability.ci"], removed: ["maintainability.tests-ci"] });
+  const second = importLegacyProfile({ ...fixture, generatedAt: "2027-01-02T00:00:00Z", repositories: [{ ...base, hasTests: false }] });
+  const days = [snapshot, second];
+  const cold = updateHistory(days, defaultPolicy, undefined, rules());
+  expect(cold.report.intervals[0]!.projects[0]!.project!.comparable).toBe(true);
+  const changed = updateHistory(days, defaultPolicy, cold.cache, next);
+  expect(changed.stats.reusedIntervals).toBe(0);
+  expect(changed.report).toEqual(analyzeHistory(days, defaultPolicy, next));
+  const reclassified = importLegacyProfile({ ...fixture, generatedAt: "2027-01-02T00:00:00Z",
+    repositories: [{ ...base, repositoryKind: "documentation" }] });
+  const transition = analyzeHistory([snapshot, reclassified], defaultPolicy, rules()).intervals[0]!.projects[0]!.project!;
+  expect(transition).toMatchObject({ beforeKind: "library", afterKind: "documentation", comparable: false });
+  expect(transition.dimensions.every(area => area.delta === null)).toBe(true);
+});
+
+test("policy CLI validates reusable mappings, explains routing and never overwrites a preset", async () => {
+  const root = await mkdtemp(join(tmpdir(), "buildmarks-policy-"));
+  try {
+    const file = join(root, "rules.json");
+    const data = join(root, "snapshot.json");
+    const assignments = join(root, "map.json");
+    await writeFile(data, JSON.stringify(snapshot));
+    await writeFile(assignments, JSON.stringify({ [id]: "cli", "github:777": "general" }));
+    const run = (...args: string[]) => runBuildmarks(["policy", ...args, "--project-policies", file]);
+    expect(JSON.parse(await runBuildmarks(["policy", "list"]))).toHaveLength(6);
+    await run("init", "--preset", "library");
+    await expect(run("init", "--preset", "cli")).rejects.toThrow();
+    expect(JSON.parse(await run("explain", "--snapshot", data, "--repo", id)).project.policyId).toBe("custom-library");
+    await expect(run("validate", "--snapshot", data, "--assignments", assignments)).rejects.toThrow("Unknown project repository");
+    await writeFile(file, JSON.stringify({ ...defaultProjectPolicies, ignoreMissingRepositories: true }));
+    expect(await run("validate", "--snapshot", data, "--assignments", assignments)).toContain("Valid");
+    expect(JSON.parse(await run("explain", "--snapshot", data, "--repo", id, "--assignments", assignments)).project.policyId).toBe("cli");
+    expect(JSON.parse(await runBuildmarks(["policy", "diff", file, file])).changes).toEqual([]);
+    await runBuildmarks(["compare", data, "--after-projects", file, "--out", root]);
+    expect(await readFile(join(root, "buildmarks-comparison.html"), "utf8")).toContain("Project policy");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

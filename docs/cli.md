@@ -1,6 +1,6 @@
 # Buildmarks CLI
 
-Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.9.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
+Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.10.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
 
 ## First run
 
@@ -81,3 +81,7 @@ Each check stores the zero-based definition index, applicability, observed value
 `history --store` maintains a disposable `.history-cache.json` per account and visibility. Existing snapshots are still read and hashed. Matching adjacent hashes reuse intervals. Engine, methodology or policy changes force recalculation. Keep caches in trusted local storage with the same access restrictions as the input snapshots. A checksum detects accidental damage and does not authenticate the writer.
 
 Library callers can pass the previous cache string to `updateHistory(snapshots, policy, cache)` and save the new `cache` after accepting the `report`. The returned `stats` count evaluations and reused intervals. `analyzeHistory` remains the full calculation.
+
+## Project policies
+
+Use `buildmarks policy list`, `policy init --preset library`, `policy validate`, `policy explain --repo github:123` and `policy diff old.json new.json`. See [project policies](project-policies.md#manage-policies-offline) for shared assignments, strict validation and comparison flags.

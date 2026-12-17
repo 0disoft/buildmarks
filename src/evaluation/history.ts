@@ -1,3 +1,4 @@
+import { projectChange, type ProjectPolicySet } from "./project-policy.js";
 import { repositoryIdentityKey } from "../shared/repository-identity.js";
 import { aggregateScoreAssessments } from "../scoring/assessment.js";
 import { signalDimensions, type CriterionAssessment, type SignalDimension } from "../shared/types.js";
@@ -86,6 +87,7 @@ function interval(previous: RecordedReport, aligned: RecordedReport, current: Re
     const name = after.owner + "/" + after.name;
     const scores = scoreChange(before.assessment.score, after.assessment.score);
     projects.push({
+      project: projectChange(before, after),
       id, name, previousName, renamed: previousName !== name,
       identity: id.startsWith("github:") ? "github" as const : "local" as const,
       beforeKind: before.repositoryKind.kind, afterKind: after.repositoryKind.kind, comparable,
@@ -133,17 +135,17 @@ function readCache(raw: string | undefined, scope: string): HistoryCache | undef
   }
 }
 
-export function analyzeHistory(snapshots: readonly ObservationSnapshot[], policy: EvaluationPolicy = defaultPolicy) {
-  return calculateHistory(snapshots, policy).report;
+export function analyzeHistory(snapshots: readonly ObservationSnapshot[], policy: EvaluationPolicy = defaultPolicy, projectPolicies?: ProjectPolicySet) {
+  return calculateHistory(snapshots, policy, undefined, projectPolicies).report;
 }
 
-export function updateHistory(snapshots: readonly ObservationSnapshot[], policy: EvaluationPolicy = defaultPolicy, cache?: string) {
-  const { report, stats, last, scope } = calculateHistory(snapshots, policy, cache);
+export function updateHistory(snapshots: readonly ObservationSnapshot[], policy: EvaluationPolicy = defaultPolicy, cache?: string, projectPolicies?: ProjectPolicySet) {
+  const { report, stats, last, scope } = calculateHistory(snapshots, policy, cache, projectPolicies);
   const data: HistoryCache = { scope, points: report.points, intervals: report.intervals, last };
   return { report, stats, cache: JSON.stringify({ data, checksum: digest(data) }) };
 }
 
-function calculateHistory(snapshots: readonly ObservationSnapshot[], policy: EvaluationPolicy, cache?: string) {
+function calculateHistory(snapshots: readonly ObservationSnapshot[], policy: EvaluationPolicy, cache?: string, projectPolicies?: ProjectPolicySet) {
   const first = snapshots[0];
   if (!first) throw new Error("History requires at least one snapshot");
   const visibility = first.signalVisibility?.reportVisibility ?? "public-safe";
@@ -165,7 +167,7 @@ function calculateHistory(snapshots: readonly ObservationSnapshot[], policy: Eva
     return { snapshot, time: parseInstant(snapshot.collectedAt).getTime() };
   }).sort((a, b) => a.time - b.time);
   const policyHash = digest(policy);
-  const scope = digest({ format: 1, policyHash, buildmarksVersion, scoringMethodologyVersion, visibility,
+  const scope = digest({ format: 1, policyHash, projectPolicies, buildmarksVersion, scoringMethodologyVersion, visibility,
     account: first.username.trim().toLowerCase() });
   const saved = readCache(cache, scope);
   const priorPoints = new Map(saved?.points.map(item => [item.snapshotHash, item]));
@@ -174,7 +176,7 @@ function calculateHistory(snapshots: readonly ObservationSnapshot[], policy: Eva
   const stats = { evaluations: 0, reusedIntervals: 0 };
   const points: Point[] = [];
   const intervals: Interval[] = [];
-  const settings = { policy, includeTrace: false };
+  const settings = { policy, includeTrace: false, ...(projectPolicies ? { projectPolicies } : {}) };
   let previous: RecordedReport | undefined;
   function evaluate(snapshot: ObservationSnapshot, time: number) {
     stats.evaluations++;

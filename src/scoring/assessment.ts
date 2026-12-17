@@ -208,7 +208,7 @@ export function summarizeCriteria(criteria: readonly CriterionAssessment[]): Sco
   };
 }
 
-function assessCriterion(
+export function assessCriterion(
   repository: RepositoryInput,
   repositoryKind: RepositoryKindAssessment,
   now: Date,

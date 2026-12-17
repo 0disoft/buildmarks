@@ -1,3 +1,4 @@
+import type { ProjectPolicySet } from "../evaluation/project-policy.js";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { digest } from "../evaluation/digest.js";
@@ -22,7 +23,7 @@ async function loadSnapshot(path: string) {
 }
 
 export async function runHistory(input: string, snapshot: ObservationSnapshot, options: Map<string, string>,
-  policy?: EvaluationPolicy): Promise<string> {
+  policy?: EvaluationPolicy, projectPolicies?: ProjectPolicySet): Promise<string> {
   const previous = options.get("--previous");
   const store = options.get("--store");
   if (!!previous === !!store) throw new Error("Choose either --previous or --store");
@@ -36,6 +37,10 @@ export async function runHistory(input: string, snapshot: ObservationSnapshot, o
   const directory = resolveRequiredPath(options.get("--out") ?? "out", "Output directory");
   const outputs = ["html", "json", "svg"].map(extension => join(directory, "buildmarks-history." + extension));
   const inputs = [input];
+  const assignments = options.get("--assignments");
+  if (assignments) inputs.push(assignments);
+  const projectPath = options.get("--project-policies");
+  if (projectPath) inputs.push(projectPath);
   const policyPath = options.get("--policy");
   if (policyPath) inputs.push(policyPath);
 
@@ -49,8 +54,8 @@ export async function runHistory(input: string, snapshot: ObservationSnapshot, o
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       }
     }
-    const updated = cachePath ? updateHistory(snapshots, policy, cache) : undefined;
-    const result = updated?.report ?? analyzeHistory(snapshots, policy);
+    const updated = cachePath ? updateHistory(snapshots, policy, cache, projectPolicies) : undefined;
+    const result = updated?.report ?? analyzeHistory(snapshots, policy, projectPolicies);
     const destinations = archive ? [...outputs, archive] : outputs;
     if (cachePath) destinations.push(cachePath);
     for (const path of inputs) await assertInputNotReplaced(path, destinations);

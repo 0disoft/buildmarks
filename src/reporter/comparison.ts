@@ -38,6 +38,7 @@ export function renderPolicyComparisonHtml(report: PolicyComparison): string {
     }).join("");
     return `<article><h3>${escapeHtml(repo.owner + "/" + repo.name)}</h3>
       <p>${format(repo.overall.before)} → ${format(repo.overall.after)} · Change ${format(repo.overall.delta, true)}</p>
+      ${renderProjectChange(repo.project)}
       ${changes || "<p>Project area scores and checks are unchanged.</p>"}</article>`;
   }).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -53,4 +54,19 @@ export function renderPolicyComparisonHtml(report: PolicyComparison): string {
     ${dimensions}</tbody></table></section>
     <section><h2>Projects</h2>${projects || "<p>No eligible projects.</p>"}</section>
     </main></body></html>`;
+}
+
+export function renderProjectChange(project: PolicyComparison["evaluations"][number]["project"]) {
+  if (!project) return "";
+  function describe(policy: NonNullable<PolicyComparison["evaluations"][number]["project"]>["before"]) {
+    return policy ? escapeHtml(policy.id + " " + policy.version + " · " + policy.hash) : "None";
+  }
+  const rows = project.dimensions.map(area => {
+    const changes = [...area.added.map(key => "Added " + key), ...area.removed.map(key => "Removed " + key)];
+    return `<li>${escapeHtml(area.label)} · ${format(area.before)} → ${format(area.after)}
+      · Change ${format(area.delta, true)} ${escapeHtml(changes.join(", "))}</li>`;
+  }).join("");
+  return `<h4>Project policy</h4><p>${escapeHtml(project.beforeKind)} → ${escapeHtml(project.afterKind)}
+    · ${project.comparable ? "Same policy" : "Not comparable"}</p>
+    <p><code>${describe(project.before)}</code> → <code>${describe(project.after)}</code></p><ul>${rows}</ul>`;
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runPolicy } from "./policy-command.js";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +16,7 @@ import { writeTextFilesAsSet } from "./write-output.js";
 const help = `Buildmarks ${buildmarksVersion}
 Usage: buildmarks <command> [options]
 
+  policy                list | init --preset id | validate | explain --repo id | diff old.json new.json
   init [username]       Create config and workflow example [--no-workflow]
   doctor                Check settings, paths, policies and API budget offline
   collect [username]    Save a GitHub snapshot only
@@ -60,9 +62,11 @@ async function live(settings: CommandSettings, fetcher?: GitHubCollectorFetch) {
   if (result.stats) lines.push(JSON.stringify(result.stats));
   if (settings.autoHistory) {
     const policy = settings.files.get("policy");
+    const projects = settings.files.get("project-policies");
+    const assignments = settings.files.get("assignments");
     try {
       lines.push(await runOffline(["history", snapshot, "--out", output, ...historyArgs(settings),
-        ...(policy ? ["--policy", policy] : [])]));
+        ...(assignments ? ["--assignments", assignments] : []), ...(projects ? ["--project-policies", projects] : []), ...(policy ? ["--policy", policy] : [])]));
     } catch (error) {
       throw new Error("Report saved, but history failed: " + (error as Error).message);
     }
@@ -76,6 +80,7 @@ export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCol
   if (!process.versions.bun && Number(process.versions.node.split(".")[0]) < 22) {
     throw new Error("Buildmarks CLI requires Node.js 22 or later");
   }
+  if (args[0] === "policy") return runPolicy(args.slice(1));
   const settings = await resolveCommand(args);
   const { command, output, flags, files } = settings;
   if (command === "init") return initProject(settings);
@@ -102,7 +107,7 @@ export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCol
   if (flags.has("detailed")) offline.push("--detailed");
   if (command === "history") offline.push(...historyArgs(settings));
   for (const [key, path] of files) offline.push("--" + key, path);
-  for (const key of ["before", "after", "at", "project", "report-mode"]) {
+  for (const key of ["before-projects", "after-projects", "before", "after", "at", "project", "report-mode"]) {
     const value = flags.get(key);
     if (value) offline.push("--" + key, value);
   }

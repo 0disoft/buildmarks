@@ -6,6 +6,13 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.10.0 - 2026-12-18
+
+- Evaluate project-only checks independently of restricted profile policies.
+- Compare project areas and policy versions in history and policy reports. Suppress deltas across policy or kind changes.
+- Add offline policy management, separate repository assignments and opt-in handling of missing repository IDs.
+- Extend detailed replay to 1.9.0 reports.
+
 ## v1.9.0 - 2026-12-18
 
 - Reuse verified history intervals and the last evaluation on append. Keep snapshot files and history v1 unchanged.

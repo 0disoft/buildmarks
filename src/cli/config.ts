@@ -6,13 +6,14 @@ import { buildGitHubCollectorPolicyFromCli, numericGitHubOptions, parseCommonGit
 import type { RenderCardOptions } from "../renderer/svg.js";
 
 const commands = {
+  policy: ["preset", "repo", "snapshot", "project-policies", "out"],
   init: ["username", "out", "no-workflow"],
   doctor: ["username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode"],
   collect: ["username", "out", "token", "private-local"],
   refresh: ["report-mode", "username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode", "no-history"],
   evaluate: ["report-mode", "out", "layout", "theme", "policy", "project-policies", "project", "at", "demo"],
-  compare: ["out", "before", "after", "at"],
-  history: ["out", "previous", "store", "policy"],
+  compare: ["before-projects", "after-projects", "out", "before", "after", "at"],
+  history: ["project-policies", "out", "previous", "store", "policy"],
   simulate: ["repo", "add", "out", "policy", "project-policies", "at"],
   verify: ["detailed", "out", "report", "policy", "project-policies"]
 };
@@ -20,7 +21,7 @@ const commands = {
 type Command = keyof typeof commands;
 const switches = new Set(["detailed", "no-workflow", "private-local", "no-history", "demo"]);
 const fields = ["username", "output", "card", "refresh", "history", "historyDirectory",
-  "policy", "projectPolicies", ...numericGitHubOptions.values()];
+  "policy", "projectPolicies", "assignments", ...numericGitHubOptions.values()];
 
 function object(value: unknown, allowed: string[]): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -68,6 +69,7 @@ export async function resolveCommand(args: readonly string[]) {
   const command = (args[0] === "compare-policies" ? "compare" : args[0]) as Command;
   if (!Object.hasOwn(commands, command)) throw new Error("Unknown command. Run buildmarks --help.");
   const allowed = new Set(["config", ...commands[command]]);
+  if (allowed.has("project-policies")) allowed.add("assignments");
   const live = ["refresh", "collect", "doctor"].includes(command);
   if (live) for (const flag of numericGitHubOptions.keys()) allowed.add(flag.slice(2));
   const flags = new Map<string, string>();
@@ -125,11 +127,12 @@ export async function resolveCommand(args: readonly string[]) {
   if (!parsed.ok) throw new Error(parsed.message);
   const collector = buildGitHubCollectorPolicyFromCli(parsed.value);
   const files = new Map<string, string>();
-  for (const [flag, key] of [["policy", "policy"], ["project-policies", "projectPolicies"]] as const) {
+  for (const [flag, key] of [["policy", "policy"], ["project-policies", "projectPolicies"], ["assignments", "assignments"]] as const) {
     if (!allowed.has(flag)) continue;
     if (flags.has(flag)) files.set(flag, resolve(flags.get(flag)!));
     else if (config[key]) files.set(flag, resolve(root, config[key] as string));
   }
+  if (files.has("assignments") && !files.has("project-policies")) throw new Error("Assignments require --project-policies");
   if (flags.has("previous") && flags.has("store")) throw new Error("Choose --previous or --store");
   if (flags.has("demo") && positional) throw new Error("Choose --demo or a snapshot");
   if (command === "refresh" && flags.has("store") && flags.has("no-history")) throw new Error("Conflicting history options");

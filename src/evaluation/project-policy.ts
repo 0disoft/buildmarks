@@ -1,7 +1,7 @@
 import { measured } from "./measurement.js";
-import { aggregateScoreAssessments, summarizeCriteria } from "../scoring/assessment.js";
+import { aggregateScoreAssessments, assessCriterion, summarizeCriteria } from "../scoring/assessment.js";
 import { methodologyCriteria } from "../scoring/methodology-v2.js";
-import { repositoryKinds, type RepositoryKind, type ScoreAssessment } from "../shared/types.js";
+import { repositoryKinds, type RepositoryInput, type RepositoryKind, type ScoreAssessment } from "../shared/types.js";
 import { digest } from "./digest.js";
 import type { RepositoryEvaluation } from "./report.js";
 
@@ -20,6 +20,7 @@ export interface ProjectPolicy {
 
 export interface ProjectPolicySet {
   schemaVersion: "buildmarks-project-policies/v1";
+  ignoreMissingRepositories?: boolean;
   policies?: readonly ProjectPolicy[];
   byKind?: Partial<Record<RepositoryKind, string>>;
   byRepository?: Record<string, string>;
@@ -102,7 +103,8 @@ function validatePolicy(policy: ProjectPolicy) {
 }
 
 export function compileProjectPolicies(set: ProjectPolicySet, repositoryIds: ReadonlySet<string>) {
-  validateFields(set, ["schemaVersion", "policies", "byKind", "byRepository"]);
+  validateFields(set, ["schemaVersion", "policies", "byKind", "byRepository", "ignoreMissingRepositories"]);
+  if (set.ignoreMissingRepositories !== undefined && typeof set.ignoreMissingRepositories !== "boolean") throw new Error("Invalid repository matching option");
   if (set.schemaVersion !== defaultProjectPolicies.schemaVersion ||
       (set.policies !== undefined && (!Array.isArray(set.policies) || set.policies.length > 32))) {
     throw new Error("Invalid project policy set");
@@ -116,7 +118,7 @@ export function compileProjectPolicies(set: ProjectPolicySet, repositoryIds: Rea
   if (set.byKind !== undefined) validateFields(set.byKind, repositoryKinds);
   if (set.byRepository !== undefined) validateFields(set.byRepository);
   for (const id of Object.keys(set.byRepository ?? {})) {
-    if (!repositoryIds.has(id)) throw new Error("Unknown project repository ID");
+    if (!set.ignoreMissingRepositories && !repositoryIds.has(id)) throw new Error("Unknown project repository ID");
   }
   const kinds = new Map(Object.entries(set.byKind ?? {}));
   const repositories = new Map(Object.entries(set.byRepository ?? {}));
@@ -124,16 +126,18 @@ export function compileProjectPolicies(set: ProjectPolicySet, repositoryIds: Rea
     if (!policies.has(id)) throw new Error("Unknown project policy assignment");
   }
   const hashes = new Map([...policies].map(([id, policy]) => [id, digest(policy)]));
-  return (repo: RepositoryEvaluation): ProjectAssessment => {
+  return (repo: RepositoryEvaluation, input: RepositoryInput, now: Date): ProjectAssessment => {
     const kind = repo.repositoryKind.kind;
     const id = repositories.get(repo.id) ?? kinds.get(kind) ?? defaults[kind];
     const policy = policies.get(id)!;
     const criteria = new Map(Object.values(repo.dimensions).flatMap(d => d.criteria).map(item => [item.criterionId, item]));
+    const unavailable = new Set(input.unavailableObservations ?? []);
     const dimensions = policy.dimensions.map(dimension => {
       const selected = dimension.criteria.map(key => {
         const item = criteria.get(key);
-        if (!item) throw new Error("Project policy requires a check omitted by the profile policy: " + key);
-        return item;
+        if (item) return item;
+        const definition = methodologyCriteria.find(rule => rule.id === key)!;
+        return assessCriterion(input, repo.repositoryKind, now, repo.name, definition, unavailable);
       });
       return { ...dimension, criteria: [...dimension.criteria], ...summarizeCriteria(selected) };
     });
@@ -146,4 +150,30 @@ export function compileProjectPolicies(set: ProjectPolicySet, repositoryIds: Rea
       dimensions
     };
   };
+}
+
+export function projectChange(before: RepositoryEvaluation, after: RepositoryEvaluation) {
+  const left = before.project;
+  const right = after.project;
+  if (!left && !right) return undefined;
+  const describe = (value: ProjectAssessment | undefined) => value ? {
+    id: value.policyId, version: value.version, hash: value.policyHash, score: value.assessment.score
+  } : null;
+  const beforeKind = before.repositoryKind.kind;
+  const afterKind = after.repositoryKind.kind;
+  const comparable = !!left && !!right && left.policyHash === right.policyHash && beforeKind === afterKind;
+  const previous = left?.dimensions ?? [];
+  const current = right?.dimensions ?? [];
+  const dimensions = [...new Set([...previous, ...current].map(area => area.id))].map(id => {
+    const a = previous.find(area => area.id === id);
+    const b = current.find(area => area.id === id);
+    const start = a?.score ?? null;
+    const end = b?.score ?? null;
+    const sameCoverage = a?.coverage.observed === b?.coverage.observed && a?.coverage.expected === b?.coverage.expected;
+    return { id, label: (b ?? a)!.label, before: start, after: end,
+      delta: comparable && sameCoverage && start !== null && end !== null ? end - start : null,
+      added: b?.criteria.filter(key => !a?.criteria.includes(key)) ?? [],
+      removed: a?.criteria.filter(key => !b?.criteria.includes(key)) ?? [] };
+  });
+  return { before: describe(left), after: describe(right), beforeKind, afterKind, comparable, dimensions };
 }

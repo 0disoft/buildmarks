@@ -104,7 +104,7 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
       assessments[dimension] = assessment;
     }
     const evaluation: RepositoryEvaluation = { ...result, id, assessment: withScope(result.assessment, assessments), dimensions: assessments, evidence: records };
-    if (assessProject) evaluation.project = assessProject(evaluation);
+    if (assessProject) evaluation.project = assessProject(evaluation, repository, scoring.now);
     evaluation.trace = traceEvaluation(evaluation, source, repository);
     improvements.push(...repositoryImprovements(evaluation, repository, scoring));
     return evaluation;

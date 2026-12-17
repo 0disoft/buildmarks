@@ -1,3 +1,5 @@
+import { compileProjectPolicies } from "../evaluation/project-policy.js";
+import { defaultPolicy } from "../evaluation/policy.js";
 import { exportReport, reportMode } from "../evaluation/export.js";
 import { runHistory } from "./history.js";
 import { mkdir, readFile } from "node:fs/promises";
@@ -24,6 +26,18 @@ export async function readJson(path: string): Promise<unknown> {
   }
 }
 
+export async function readProjectSet(path: string, assignments?: string) {
+  const set = await readJson(path) as ProjectPolicySet;
+  const combined = { ...set };
+  if (assignments) {
+    const mapping = await readJson(assignments) as Record<string, string>;
+    if (!mapping || typeof mapping !== "object" || Array.isArray(mapping)) throw new Error("Expected a repository assignment map");
+    combined.byRepository = { ...set.byRepository, ...mapping };
+  }
+  compileProjectPolicies(combined, new Set(Object.keys(combined.byRepository ?? {})));
+  return combined;
+}
+
 export async function runOffline(args: readonly string[], card?: RenderCardOptions, demo = false, explicitOutput = args.includes("--out")): Promise<string> {
   const [command, input, ...flags] = args;
   if (!input || isMissingOptionValue(input) || !["evaluate", "compare-policies", "verify", "history"].includes(command ?? "")) {
@@ -31,9 +45,10 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
   }
   const detailed = command === "verify" && flags.at(-1) === "--detailed";
   if (detailed) flags.pop();
-  const allowed = command === "history" ? ["--store", "--previous", "--policy", "--out"] :
+  const allowed = command === "history" ? ["--project-policies", "--store", "--previous", "--policy", "--out"] :
     command === "verify" ? ["--report", "--policy", "--project-policies"] :
-    command === "evaluate" ? ["--report-mode", "--policy", "--project-policies", "--project", "--out", "--at"] : ["--before", "--after", "--out", "--at"];
+    command === "evaluate" ? ["--report-mode", "--policy", "--project-policies", "--project", "--out", "--at"] : ["--before-projects", "--after-projects", "--before", "--after", "--out", "--at"];
+  if (allowed.includes("--project-policies")) allowed.push("--assignments");
   const options = new Map<string, string>();
   for (let i = 0; i < flags.length; i += 2) {
     const key = flags[i]!;
@@ -48,9 +63,11 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
   const inputs = [input];
   const projectPath = options.get("--project-policies");
   const projectOptions: { projectPolicies?: ProjectPolicySet } = {};
+  const assignments = options.get("--assignments");
+  if (assignments) inputs.push(assignments);
   if (projectPath) {
     inputs.push(projectPath);
-    projectOptions.projectPolicies = await readJson(projectPath) as ProjectPolicySet;
+    projectOptions.projectPolicies = await readProjectSet(projectPath, assignments);
   }
   if (command === "verify") {
     const path = options.get("--report");
@@ -82,7 +99,7 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
     if (!value || typeof value !== "object") throw new Error("Invalid evaluation policy");
     return value as EvaluationPolicy;
   }
-  if (command === "history") return runHistory(input, snapshot, options, await policy("--policy"));
+  if (command === "history") return runHistory(input, snapshot, options, await policy("--policy"), projectOptions.projectPolicies);
   const at = options.get("--at");
   const settings = at ? { now: parseInstant(at) } : {};
   const extra: Array<{ path: string; content: string }> = [];
@@ -104,8 +121,16 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
   } else {
     const before = await policy("--before");
     const after = await policy("--after");
-    if (!after) throw new Error(usage);
-    result = comparePolicies(snapshot, { ...settings, ...(before ? { before } : {}), after });
+    const projects: { beforeProjects?: ProjectPolicySet; afterProjects?: ProjectPolicySet } = {};
+    for (const [flag, key] of [["--before-projects", "beforeProjects"], ["--after-projects", "afterProjects"]] as const) {
+      const file = options.get(flag);
+      if (file) {
+        inputs.push(file);
+        projects[key] = await readJson(file) as ProjectPolicySet;
+      }
+    }
+    if (!after && !projects.afterProjects) throw new Error(usage);
+    result = comparePolicies(snapshot, { ...settings, ...projects, ...(before ? { before } : {}), after: after ?? before ?? defaultPolicy });
     html = renderPolicyComparisonHtml(result);
   }
   const destinations = [htmlPath, jsonPath, ...extra.map(item => item.path)];
