@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.18.0 - 2026-12-18
+
+- Share profile collection settings and execution between the CLI and composite Action.
+- Compare local Git trees with `review` and publish check changes in the Actions step summary.
+- Skip unchanged card writes and expose publication flags, coverage and regression counts.
+
 ## v1.17.0 - 2026-12-18
 
 - Include project-only checks and separate common and project estimates in suggestions.

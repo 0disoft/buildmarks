@@ -1,3 +1,4 @@
+import { previousText, sameCard } from "./github-artifacts.js";
 import { withOutputLocks } from "./output-lock.js";
 import { throwIfCancelled } from "../shared/cancellation";
 import { isOutputSafetyError } from "./output-errors.js";
@@ -21,6 +22,7 @@ import { collectGitHubRenderInput, githubRefreshFailureMessage, recoverGitHubOut
 
 export interface RenderGitHubCardFileOptions extends CollectPublicGitHubProfileOptions, RenderFileOptions, RenderCardOptions {
   privateLocal?: boolean;
+  evaluationPolicy?: import("../evaluation/policy.js").EvaluationPolicy;
 }
 
 export interface RenderGitHubCardFileResult {
@@ -28,6 +30,8 @@ export interface RenderGitHubCardFileResult {
   username: string;
   outputPath: string;
   fallback: boolean;
+  cardChanged?: boolean;
+  coverage?: number;
   preservedExisting?: boolean;
   error?: string;
 }
@@ -48,7 +52,7 @@ export async function renderGitHubCardFile(
   return withOutputLocks([resolvedOutputPath], options, async lockedOptions => {
     try {
       const { profile, snapshot, scoringOptions } = await collectGitHubRenderInput(normalizedUsername, lockedOptions);
-      const report = evaluateSnapshot(snapshot, scoringOptions);
+      const report = evaluateSnapshot(snapshot, { ...scoringOptions, ...(options.evaluationPolicy ? { policy: options.evaluationPolicy } : {}) });
       if (report.profile.evidenceStatus === "insufficient") {
         const failure = await recoverGitHubCard(
           new InsufficientEvidenceError(profile), resolvedOutputPath,
@@ -56,8 +60,11 @@ export async function renderGitHubCardFile(
         );
         return { ok: false, username: profile.username, outputPath: resolvedOutputPath, ...failure };
       }
-      await writeTextFileAtomically(resolvedOutputPath, renderUserSignalCard(report, lockedOptions), lockedOptions);
-      return { ok: true, username: profile.username, outputPath: resolvedOutputPath, fallback: false };
+      const svg = renderUserSignalCard(report, lockedOptions);
+      const cardChanged = !sameCard(await previousText(resolvedOutputPath, fs), svg);
+      if (cardChanged) await writeTextFileAtomically(resolvedOutputPath, svg, lockedOptions);
+      return { ok: true, username: profile.username, outputPath: resolvedOutputPath, fallback: false,
+        cardChanged, coverage: report.profile.assessment.coverage.ratio };
     } catch (error) {
       if (isOutputSafetyError(error)) throw error;
       throwIfCancelled(lockedOptions.signal);

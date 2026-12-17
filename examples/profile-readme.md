@@ -117,6 +117,16 @@ Action inputs:
 | `max-repositories-scored` | `12` | Positive integer report display limit, capped at 24. Compact cards select up to two projects from this sample. Despite the legacy input name, all successfully evaluated repositories contribute to the profile calculation. |
 | `activity-window-days` | `365` | Positive integer recent-activity window based on public `pushed_at`, capped at 3650. |
 | `refresh-mode` | `full` | Since 1.4, `incremental` and `force-refresh` require public report output. Retain the local cache between runs. |
+| `config` | Optional | Explicit CLI config path. |
+| `policy` | Optional | Profile policy path for collection. |
+| `project-policies` | Optional | Project policy set for reports. |
+| `collection-level` | Optional | basic, standard or deep. |
+| `max-detail-requests` | Optional | Additional collection budget. |
+| `report-mode` | full | full, standard, summary or archive. |
+| `history` | Optional | Enable or disable history in report mode. |
+| `base` | Optional | Full base commit SHA for offline review. |
+| `head` | Optional | Full head commit SHA for offline review. |
+| `fail-on-regression` | false | Fail review on observed regressions. |
 | `max-api-requests` | `160` | Positive integer GitHub REST request budget for one profile collection, capped at 500. Retries spend budget. |
 
 See [profile-smoke-test.md](profile-smoke-test.md) for the real v0 adoption smoke-test checklist.

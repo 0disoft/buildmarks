@@ -79,7 +79,7 @@ export function verifyEvaluationDetailed(snapshot: ObservationSnapshot, report: 
       policy: report.policy, now: parseInstant(record.evaluatedAt),
       maxRepositories: record.maxRepositories, includeTrace: record.includeTrace
     };
-    const replay = compatibility === "current" ? replaySnapshot(snapshot, options)
+    const replay = compatibility === "current" || compatibility >= 17 ? replaySnapshot(snapshot, options)
       : evaluateWithReuse(snapshot, { ...options, now: replayTime(snapshot, options) }, undefined, undefined, true);
     if (compatibility === "current") {
       return replay.reproduction.resultHash === resultHash

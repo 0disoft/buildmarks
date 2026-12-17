@@ -16,13 +16,14 @@ const commands = {
   evaluate: ["split-html", "report-mode", "out", "layout", "theme", "policy", "project-policies", "project", "at", "demo"],
   compare: ["before-projects", "after-projects", "out", "before", "after", "at"],
   history: ["maintenance-card", "since", "verify-store", "project-policies", "out", "previous", "store", "policy"],
+  review: ["base", "head", "policy", "fail-on-regression"],
   improve: ["repo", "limit", "target", "goal", "effort", "save", "check", "previous", "out", "policy", "project-policies"],
   simulate: ["repo", "add", "out", "policy", "project-policies", "at"],
   verify: ["detailed", "out", "report", "policy", "project-policies"]
 };
 
 type Command = keyof typeof commands;
-const switches = new Set(["split-html", "verify-store", "resume", "detailed", "no-workflow", "private-local", "no-history", "demo"]);
+const switches = new Set(["fail-on-regression", "split-html", "verify-store", "resume", "detailed", "no-workflow", "private-local", "no-history", "demo"]);
 const fields = ["include", "budgetMode", "collectionLevel", "maxDetailRequests", "username", "output", "card", "refresh", "history", "historyDirectory",
   "policy", "projectPolicies", "assignments", ...numericGitHubOptions.values()];
 
@@ -68,7 +69,7 @@ async function load(path: string, required: boolean) {
   return config;
 }
 
-export async function resolveCommand(args: readonly string[]) {
+export async function resolveCommand(args: readonly string[], useLocalConfig = true) {
   const command = (args[0] === "compare-policies" ? "compare" : args[0]) as Command;
   if (!Object.hasOwn(commands, command)) throw new Error("Unknown command. Run buildmarks --help.");
   const allowed = new Set(["config", ...commands[command]]);
@@ -103,7 +104,7 @@ export async function resolveCommand(args: readonly string[]) {
   }
   const configPath = resolve(flags.get("config") ?? "buildmarks.config.json");
   const root = dirname(configPath);
-  const config = command === "init" ? {} : await load(configPath, flags.has("config"));
+  const config = command === "init" || (!useLocalConfig && !flags.has("config")) ? {} : await load(configPath, flags.has("config"));
   const accountCommand = live || command === "init";
   if (accountCommand && positional && flags.has("username")) throw new Error("Specify the username once");
   const username = (accountCommand ? positional : undefined) ?? flags.get("username") ?? (config.username as string | undefined);

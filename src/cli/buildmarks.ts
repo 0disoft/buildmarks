@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { planImprovements, reviewImprovements, type ImprovementPlan, type PlanOptions } from "../evaluation/plan.js";
 import { assertInputNotReplaced } from "./input-output.js";
+import { reviewCommits, reviewSummary } from "./review.js";
 import { runPolicy } from "./policy-command.js";
 import { planRefresh } from "../collector/refresh.js";
 import { mkdir, readFile } from "node:fs/promises";
@@ -28,6 +29,7 @@ Usage: buildmarks <command> [options]
   evaluate [snapshot]   Evaluate offline [--demo] [--project id] [--at ISO]
   compare [snapshot]    Compare policies [--before file] --after file [--at ISO]
   history [snapshot]    Track changes [--previous file | --store directory] [--since 90d] [--verify-store] [--maintenance-card 7d|30d]
+  review                Compare --base SHA --head SHA [--policy file] [--fail-on-regression]
   improve [snapshot]    Plan [--repo id] [--limit n] [--effort low|medium|high] [--goal area] [--target n]
                         [--save file] or review --check plan.json --previous baseline.json
   simulate [snapshot]   Preview --repo id --add ci,tests [--at ISO] without writing files
@@ -48,7 +50,8 @@ function historyArgs(settings: CommandSettings) {
   return previous ? ["--previous", previous] : ["--store", settings.store];
 }
 
-async function live(settings: CommandSettings, fetcher?: GitHubCollectorFetch) {
+export async function runCollection(settings: CommandSettings, fetcher?: GitHubCollectorFetch,
+  svgPath = join(settings.output, "buildmarks.svg"), saveSnapshot = true) {
   const { username, output, collector, token, privateLocal, snapshot, command } = settings;
   if (!username) throw new Error("Specify a GitHub username or run buildmarks init <username>");
   const options = { ...(settings.include ? { include: settings.include } : {}), collectionLevel: settings.detail.level, maxDetailRequests: settings.detail.budget,
@@ -58,11 +61,11 @@ async function live(settings: CommandSettings, fetcher?: GitHubCollectorFetch) {
     const result = await collectGitHubSnapshot({ ...options, username });
     await mkdir(output, { recursive: true });
     await writeTextFilesAsSet([{ path: snapshot, content: JSON.stringify(result, null, 2) + "\n" }]);
-    return snapshot;
+    return { message: snapshot };
   }
   const policies = await readPolicies(settings);
-  const result = await renderGitHubArtifacts(username, join(output, "buildmarks.svg"), output, {
-    ...options, ...settings.card, saveSnapshot: true, splitHtml: settings.flags.has("split-html"), historyLink: settings.autoHistory, exportMode: settings.exportMode, refreshMode: settings.mode,
+  const result = await renderGitHubArtifacts(username, svgPath, output, {
+    ...options, ...settings.card, saveSnapshot: saveSnapshot || settings.autoHistory, splitHtml: settings.flags.has("split-html"), historyLink: settings.autoHistory, exportMode: settings.exportMode, refreshMode: settings.mode,
     ...(policies.policy ? { evaluationPolicy: policies.policy } : {}),
     ...(policies.projectPolicies ? { projectPolicies: policies.projectPolicies } : {})
   });
@@ -80,7 +83,7 @@ async function live(settings: CommandSettings, fetcher?: GitHubCollectorFetch) {
       throw new Error("Report saved, but history failed: " + (error as Error).message);
     }
   }
-  return lines.join("\n");
+  return { message: lines.join("\n"), result };
 }
 
 export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCollectorFetch): Promise<string> {
@@ -102,6 +105,11 @@ export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCol
     return JSON.stringify(planRefresh({ username: settings.username ?? "", cache, policy: settings.collector,
       ...(settings.token ? { token: settings.token } : {}), ...(settings.include ? { include: settings.include } : {}),
       collectionLevel: settings.detail.level, maxDetailRequests: settings.detail.budget }), null, 2);
+  }
+  if (command === "review") {
+    const result = reviewCommits(flags.get("base") ?? "", flags.get("head") ?? "", (await readPolicies(settings)).policy);
+    if (flags.has("fail-on-regression") && result.regressions.length) throw new Error(reviewSummary(result));
+    return JSON.stringify(result, null, 2);
   }
   if (command === "improve") {
     const snapshot = parseSnapshot(await readJson(settings.input));
@@ -148,7 +156,7 @@ export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCol
   }
   if (command !== "verify") await checkDestinations(settings);
   if (command === "doctor") return doctor(settings);
-  if (command === "collect" || command === "refresh") return live(settings, fetcher);
+  if (command === "collect" || command === "refresh") return (await runCollection(settings, fetcher)).message;
 
   const demo = flags.has("demo");
   const input = demo ? fileURLToPath(new URL("../../fixtures/example-public-profile.json", import.meta.url)) : settings.input;

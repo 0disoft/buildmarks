@@ -72,7 +72,7 @@ describe("profile README workflow example", () => {
     const sharedVersion = await readFile("src/shared/version.ts", "utf8");
 
     expect(metadata.license).toBe("0BSD");
-    expect(metadata.version).toBe("1.17.0");
+    expect(metadata.version).toBe("1.18.0");
     expect(sharedVersion).toContain(`buildmarksVersion = "${metadata.version}"`);
     expect(metadata.types).toBe("./dist/index.d.ts");
     expect(metadata.exports).toEqual({
@@ -209,7 +209,7 @@ describe("profile README workflow example", () => {
     expect(readme).toContain("npm pack --dry-run");
     expect(npmPackaging).toContain("Buildmarks is published to npm as a library");
     expect(npmPackaging).toContain("npm package name: `buildmarks`");
-    expect(npmPackaging).toContain("Current package version: `1.17.0`");
+    expect(npmPackaging).toContain("Current package version: `1.18.0`");
     expect(npmPackaging).toContain("Workflow filename: `release.yml`");
     expect(npmPackaging).toContain("Environment name: `npm`");
     expect(npmPackaging).toContain("Allowed actions: `npm publish`");
@@ -374,8 +374,8 @@ describe("profile README workflow example", () => {
     expect(action).toContain("Expected report-output to be a non-empty report directory.");
     expect(action).toContain("Expected generate-report to be exactly 'true' or 'false'.");
     expect(action).toContain("Expected card-layout to be compact or detailed.");
-    expect(action.match(/BUILDMARKS_CARD_LAYOUT: \$\{\{ inputs.card-layout \}\}/g)).toHaveLength(3);
-    expect(action.match(/"--layout"/g)).toHaveLength(2);
+    expect(action.match(/BUILDMARKS_CARD_LAYOUT: \$\{\{ inputs.card-layout \}\}/g)).toHaveLength(2);
+    expect(action).toContain("src/cli/action.ts");
     expect(action).toContain("Invalid max-repositories-scanned");
     expect(action).toContain("Invalid max-repositories-scored");
     expect(action).toContain("Invalid repository limits");
@@ -386,8 +386,8 @@ describe("profile README workflow example", () => {
     expect(action).toContain("less than or equal to 3650");
     expect(action).toContain("Invalid private-local");
     expect(action).toContain("Invalid refresh-mode");
-    expect(action).toContain('incremental) args+=("--incremental")');
-    expect(action).toContain('force-refresh) args+=("--force-refresh")');
+    expect(action).toContain("BUILDMARKS_REFRESH_MODE: ${{ inputs.refresh-mode }}");
+    expect(action).toContain("steps.buildmarks.outputs.regressions");
     expect(action).toContain("private-local mode requires an explicit token input");
     expect(action).toContain("Private-local files can reveal details about owner-supplied private repositories");
     expect(action).toContain("BUILDMARKS_TOKEN: ${{ inputs.token }}");

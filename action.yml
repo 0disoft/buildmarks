@@ -7,7 +7,7 @@ branding:
 inputs:
   username:
     description: GitHub username whose public projects should be reviewed.
-    required: true
+    required: false
   output:
     description: SVG output path, relative to the caller repository.
     required: false
@@ -53,12 +53,65 @@ inputs:
     required: false
     default: "160"
 
+  config:
+    description: Explicit configuration file
+    required: false
+  policy:
+    description: Common policy path
+    required: false
+  project-policies:
+    description: Project policies path
+    required: false
+  collection-level:
+    description: Basic, standard or deep
+    required: false
+  max-detail-requests:
+    description: Additional request limit
+    required: false
+  report-mode:
+    description: Full, standard, summary or archive
+    required: false
+  history:
+    description: Enable history with true or disable with false
+    required: false
+  base:
+    description: Full base commit SHA for offline comparison
+    required: false
+  head:
+    description: Full head commit SHA for offline comparison
+    required: false
+  fail-on-regression:
+    description: Fail the comparison on observed regressions
+    required: false
+
+outputs:
+  changed:
+    description: Any publication change
+    value: ${{ steps.buildmarks.outputs.changed }}
+  regressions:
+    description: Observed regressions
+    value: ${{ steps.buildmarks.outputs.regressions }}
+  coverage:
+    description: Checked fraction
+    value: ${{ steps.buildmarks.outputs.coverage }}
+  card-changed:
+    description: SVG changed
+    value: ${{ steps.buildmarks.outputs.card-changed }}
+  report-changed:
+    description: Report changed
+    value: ${{ steps.buildmarks.outputs.report-changed }}
+  history-changed:
+    description: History changed
+    value: ${{ steps.buildmarks.outputs.history-changed }}
+
 runs:
   using: composite
   steps:
     - name: Validate Buildmarks inputs
+      if: ${{ !inputs.base && !inputs.head }}
       shell: bash
       env:
+        BUILDMARKS_CONFIG: ${{ inputs.config }}
         BUILDMARKS_USERNAME: ${{ inputs.username }}
         BUILDMARKS_OUTPUT: ${{ inputs.output }}
         BUILDMARKS_CARD_LAYOUT: ${{ inputs.card-layout }}
@@ -74,7 +127,7 @@ runs:
       run: |
         set -euo pipefail
 
-        if [ -z "${BUILDMARKS_USERNAME//[[:space:]]/}" ]; then
+        if [ -z "$BUILDMARKS_CONFIG" ] && [ -z "${BUILDMARKS_USERNAME//[[:space:]]/}" ]; then
           echo "::error title=Invalid username::Expected username to be a non-empty GitHub username."
           exit 1
         fi
@@ -177,99 +230,32 @@ runs:
     - name: Set up Bun
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
-    - name: Generate Buildmarks artifacts
-      if: ${{ inputs.generate-report == 'true' }}
+    - name: Run Buildmarks
+      id: buildmarks
       shell: bash
       env:
+        BUILDMARKS_CONFIG: ${{ inputs.config }}
         BUILDMARKS_USERNAME: ${{ inputs.username }}
         BUILDMARKS_OUTPUT: ${{ inputs.output }}
         BUILDMARKS_CARD_LAYOUT: ${{ inputs.card-layout }}
+        BUILDMARKS_GENERATE_REPORT: ${{ inputs.generate-report }}
         BUILDMARKS_REFRESH_MODE: ${{ inputs.refresh-mode }}
         BUILDMARKS_REPORT_OUTPUT: ${{ inputs.report-output }}
-        BUILDMARKS_TOKEN: ${{ inputs.token }}
+        BUILDMARKS_TOKEN: ${{ !inputs.base && !inputs.head && inputs.token || '' }}
         BUILDMARKS_PRIVATE_LOCAL: ${{ inputs.private-local }}
         BUILDMARKS_MAX_REPOSITORIES_SCANNED: ${{ inputs.max-repositories-scanned }}
         BUILDMARKS_MAX_REPOSITORIES_SCORED: ${{ inputs.max-repositories-scored }}
         BUILDMARKS_ACTIVITY_WINDOW_DAYS: ${{ inputs.activity-window-days }}
         BUILDMARKS_MAX_API_REQUESTS: ${{ inputs.max-api-requests }}
+        BUILDMARKS_POLICY: ${{ inputs.policy }}
+        BUILDMARKS_PROJECT_POLICIES: ${{ inputs.project-policies }}
+        BUILDMARKS_COLLECTION_LEVEL: ${{ inputs.collection-level }}
+        BUILDMARKS_MAX_DETAIL_REQUESTS: ${{ inputs.max-detail-requests }}
+        BUILDMARKS_REPORT_MODE: ${{ inputs.report-mode }}
+        BUILDMARKS_HISTORY: ${{ inputs.history }}
+        BUILDMARKS_BASE: ${{ inputs.base }}
+        BUILDMARKS_HEAD: ${{ inputs.head }}
+        BUILDMARKS_FAIL_ON_REGRESSION: ${{ inputs.fail-on-regression }}
       run: |
         set -euo pipefail
-
-        args=(
-          "$BUILDMARKS_USERNAME"
-          "$BUILDMARKS_OUTPUT"
-          "$BUILDMARKS_REPORT_OUTPUT"
-          "--layout"
-          "$BUILDMARKS_CARD_LAYOUT"
-          "--max-repositories-scanned"
-          "$BUILDMARKS_MAX_REPOSITORIES_SCANNED"
-          "--max-repositories-scored"
-          "$BUILDMARKS_MAX_REPOSITORIES_SCORED"
-          "--activity-window-days"
-          "$BUILDMARKS_ACTIVITY_WINDOW_DAYS"
-          "--max-api-requests"
-          "$BUILDMARKS_MAX_API_REQUESTS"
-        )
-
-        if [ "$BUILDMARKS_PRIVATE_LOCAL" = "true" ]; then
-          if [ -z "${BUILDMARKS_TOKEN//[[:space:]]/}" ]; then
-            echo "::error title=Missing private-local token::private-local mode requires an explicit token input."
-            exit 1
-          fi
-          args+=("--private-local")
-        fi
-
-        if [ -n "${BUILDMARKS_TOKEN//[[:space:]]/}" ]; then
-          args+=("--token" "$BUILDMARKS_TOKEN")
-        fi
-
-        case "$BUILDMARKS_REFRESH_MODE" in
-          incremental) args+=("--incremental") ;;
-          force-refresh) args+=("--force-refresh") ;;
-        esac
-        bun "$GITHUB_ACTION_PATH/src/cli/render-github-artifacts.ts" "${args[@]}"
-
-    - name: Generate Buildmarks SVG
-      if: ${{ inputs.generate-report != 'true' }}
-      shell: bash
-      env:
-        BUILDMARKS_USERNAME: ${{ inputs.username }}
-        BUILDMARKS_OUTPUT: ${{ inputs.output }}
-        BUILDMARKS_CARD_LAYOUT: ${{ inputs.card-layout }}
-        BUILDMARKS_TOKEN: ${{ inputs.token }}
-        BUILDMARKS_PRIVATE_LOCAL: ${{ inputs.private-local }}
-        BUILDMARKS_MAX_REPOSITORIES_SCANNED: ${{ inputs.max-repositories-scanned }}
-        BUILDMARKS_MAX_REPOSITORIES_SCORED: ${{ inputs.max-repositories-scored }}
-        BUILDMARKS_ACTIVITY_WINDOW_DAYS: ${{ inputs.activity-window-days }}
-        BUILDMARKS_MAX_API_REQUESTS: ${{ inputs.max-api-requests }}
-      run: |
-        set -euo pipefail
-
-        args=(
-          "$BUILDMARKS_USERNAME"
-          "$BUILDMARKS_OUTPUT"
-          "--layout"
-          "$BUILDMARKS_CARD_LAYOUT"
-          "--max-repositories-scanned"
-          "$BUILDMARKS_MAX_REPOSITORIES_SCANNED"
-          "--max-repositories-scored"
-          "$BUILDMARKS_MAX_REPOSITORIES_SCORED"
-          "--activity-window-days"
-          "$BUILDMARKS_ACTIVITY_WINDOW_DAYS"
-          "--max-api-requests"
-          "$BUILDMARKS_MAX_API_REQUESTS"
-        )
-
-        if [ "$BUILDMARKS_PRIVATE_LOCAL" = "true" ]; then
-          if [ -z "${BUILDMARKS_TOKEN//[[:space:]]/}" ]; then
-            echo "::error title=Missing private-local token::private-local mode requires an explicit token input."
-            exit 1
-          fi
-          args+=("--private-local")
-        fi
-
-        if [ -n "${BUILDMARKS_TOKEN//[[:space:]]/}" ]; then
-          args+=("--token" "$BUILDMARKS_TOKEN")
-        fi
-
-        bun "$GITHUB_ACTION_PATH/src/cli/render-github-card.ts" "${args[@]}"
+        bun "$GITHUB_ACTION_PATH/src/cli/action.ts"

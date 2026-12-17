@@ -31,6 +31,10 @@ export async function initProject(settings: CommandSettings) {
     const workflow = `name: Buildmarks
 on:
   workflow_dispatch:
+  # Uncomment one schedule to refresh automatically (UTC)
+  # schedule:
+  #   - cron: "15 4 * * 1"  # Weekly
+  #   - cron: "15 4 1 * *"  # Monthly
 permissions:
   contents: read
 jobs:

@@ -467,3 +467,31 @@ test("plan is offline and resume reuses the last published cache", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("action refresh retains unchanged cards and publishes current report records", async () => {
+  const { runAction } = await import("../src/cli/action");
+  const { stat } = await import("node:fs/promises");
+  const root = await mkdtemp(join(tmpdir(), "buildmarks-action-"));
+  try {
+    const { options, data, repos } = github(2);
+    for (const repo of repos) repo.pushed_at = new Date(Date.now() - 86400000).toISOString();
+    const svg = join(root, "custom.svg");
+    const env = { BUILDMARKS_USERNAME: "sample", BUILDMARKS_OUTPUT: svg, BUILDMARKS_REPORT_OUTPUT: root,
+      GITHUB_OUTPUT: join(root, "outputs"), GITHUB_STEP_SUMMARY: join(root, "summary") };
+    const first = await runAction(env, options.fetcher);
+    expect(first.changed).toBe(true);
+    const modified = (await stat(svg)).mtimeMs;
+    const read = async () => JSON.parse(await readFile(join(root, "buildmarks-report.json"), "utf8"));
+    const before = await read();
+    const second = await runAction(env, options.fetcher);
+    expect(second.changed).toBe(false);
+    expect((await stat(svg)).mtimeMs).toBe(modified);
+    expect((await read()).snapshotId).not.toBe(before.snapshotId);
+    data.ci = true;
+    expect((await runAction(env, options.fetcher))["report-changed"]).toBe(true);
+    expect(await readFile(env.GITHUB_OUTPUT, "utf8")).toContain("changed=false");
+    expect(await readFile(env.GITHUB_STEP_SUMMARY, "utf8")).toContain("Coverage");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

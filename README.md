@@ -52,7 +52,7 @@ Browse [all 30 personas and Balanced Builder](docs/personas.md), or read [the ca
 
 ## Status
 
-This checkout targets Buildmarks 1.17.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
+This checkout targets Buildmarks 1.18.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
 
 The intended license is 0BSD so the scoring rules, renderer, and self-host path can stay easy to reuse.
 
@@ -154,10 +154,10 @@ Release history is tracked in [CHANGELOG.md](CHANGELOG.md). The public Action ch
 Buildmarks is published to npm as `buildmarks`. Version 1.6 adds the `buildmarks` CLI for Node.js 22+. Try the bundled example without a token or GitHub requests, then initialize your own project.
 
 ```sh
-npx buildmarks@1.17.0 evaluate --demo
-npx buildmarks@1.17.0 init YOUR_USERNAME
-npx buildmarks@1.17.0 doctor
-npx buildmarks@1.17.0 refresh
+npx buildmarks@1.18.0 evaluate --demo
+npx buildmarks@1.18.0 init YOUR_USERNAME
+npx buildmarks@1.18.0 doctor
+npx buildmarks@1.18.0 refresh
 ```
 
 Open `out/buildmarks/demo/buildmarks-report.html` for the example. Live results go in `out/buildmarks`. Flags override `buildmarks.config.json` and built-in defaults. Keep tokens out of the config. See [CLI commands and settings](docs/cli.md) for policies, history and the manual workflow example.  The npm package and dry-run package contents contract are documented in [docs/npm-packaging.md](docs/npm-packaging.md). npm releases are published from `.github/workflows/release.yml` through npm Trusted Publisher OIDC when a `vX.Y.Z` tag matches `package.json`.
@@ -345,6 +345,16 @@ The default repository activity window is 365 days based on each repository's pu
 | `max-repositories-scored` | `12` | Positive integer report display limit, capped at 24. Compact cards select up to two projects from this sample. Despite the legacy input name, all successfully evaluated repositories contribute to the profile calculation. |
 | `activity-window-days` | `365` | Positive integer recent-activity window based on public `pushed_at`, capped at 3650. |
 | `refresh-mode` | `full` | Since 1.4, `incremental` and `force-refresh` require public report output. Retain the local cache between runs. |
+| `config` | Optional | Explicit CLI config path. |
+| `policy` | Optional | Profile policy path for collection. |
+| `project-policies` | Optional | Project policy set for reports. |
+| `collection-level` | Optional | basic, standard or deep. |
+| `max-detail-requests` | Optional | Additional collection budget. |
+| `report-mode` | full | full, standard, summary or archive. |
+| `history` | Optional | Enable or disable history in report mode. |
+| `base` | Optional | Full base commit SHA for offline review. |
+| `head` | Optional | Full head commit SHA for offline review. |
+| `fail-on-regression` | false | Fail review on observed regressions. |
 | `max-api-requests` | `160` | Positive integer GitHub REST request budget for one profile collection, capped at 500. Retries spend budget. |
 
 ## Example Card Assets

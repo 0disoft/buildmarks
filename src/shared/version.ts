@@ -1,1 +1,1 @@
-export const buildmarksVersion = "1.17.0";
+export const buildmarksVersion = "1.18.0";

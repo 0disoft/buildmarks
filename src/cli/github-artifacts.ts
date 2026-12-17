@@ -37,6 +37,9 @@ export interface RenderGitHubArtifactsResult {
   htmlPath: string;
   jsonPath: string;
   fallback: boolean;
+  cardChanged?: boolean;
+  reportChanged?: boolean;
+  coverage?: number;
   stats?: Awaited<ReturnType<typeof refreshGitHub>>["stats"];
   preservedExisting?: boolean;
   error?: string;
@@ -104,13 +107,18 @@ export async function renderGitHubArtifacts(
         assertSufficientEvidence(profile, report.profile);
       }
       if (options.splitHtml) extra.push({ path: evidencePath, content: renderEvidencePage(report) });
+      const svg = renderUserSignalCard(report, lockedOptions);
+      const exported = exportReport(report, mode);
+      const oldCard = await previousText(resolvedSvgPath, fs);
+      const cardChanged = !sameCard(oldCard, svg);
+      const reportChanged = semanticReport(await previousText(jsonPath, fs)) !== semanticReport(JSON.stringify(exported));
       await writeTextFilesAsSet([
         ...extra,
-        { path: resolvedSvgPath, content: renderUserSignalCard(report, lockedOptions) },
+        ...(cardChanged ? [{ path: resolvedSvgPath, content: svg }] : []),
         { path: htmlPath, content: renderStaticReportHtml(report, [], options.historyLink, options.splitHtml) },
-        { path: jsonPath, content: `${JSON.stringify(exportReport(report, mode), null, mode === "full" ? 2 : 0)}\n` }
+        { path: jsonPath, content: `${JSON.stringify(exported, null, mode === "full" ? 2 : 0)}\n` }
       ], undefined, lockedOptions);
-      return { ok: true, username: report.profile.username, ...destinations, ...(stats ? { stats } : {}), fallback: false };
+      return { ok: true, cardChanged, reportChanged, coverage: report.profile.assessment.coverage.ratio, username: report.profile.username, ...destinations, ...(stats ? { stats } : {}), fallback: false };
     } catch (error) {
       const failure = await recoverGitHubOutput(error, {
         paths,
@@ -124,6 +132,34 @@ export async function renderGitHubArtifacts(
       return { ok: false, username: normalizedUsername, ...destinations, ...failure };
     }
   });
+}
+
+export async function previousText(path: string, fs: ReturnType<typeof resolveFileSystem>) {
+  try {
+    return await fs.readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return "";
+  }
+}
+
+export function sameCard(previous: string, next: string) {
+  const normalize = (svg: string) => svg.replace(/(Generated | · )\d{4}-\d{2}-\d{2}(?= · |<)/g, "$1");
+  return normalize(previous) === normalize(next);
+}
+
+function semanticReport(raw: string) {
+  try {
+    const value = JSON.parse(raw);
+    return JSON.stringify(value, (key, item) => {
+      if (["generatedAt", "snapshotId", "observedAt", "observedTimes", "lastSuccessAt", "reproduction",
+        "sourceRecord", "evidenceIds", "highlightIds", "cacheHits", "requests"].includes(key)) return undefined;
+      if (key === "id" && typeof item === "string" && item.startsWith("[")) return undefined;
+      return item;
+    });
+  } catch {
+    return "";
+  }
 }
 
 function resolveRequiredGitHubUsername(username: string): string {
