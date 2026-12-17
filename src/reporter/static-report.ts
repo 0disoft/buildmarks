@@ -1,4 +1,6 @@
-import type { RepositoryEvaluation } from "../evaluation/report.js";
+import { reportView, type ProfileView, type RepositoryView } from "../renderer/report-view.js";
+import { weightLabel } from "../evaluation/measurement.js";
+import type { EvaluationReport, RepositoryEvaluation } from "../evaluation/report.js";
 import type { CodebaseShapeSignals } from "../shared/types.js";
 import type { CriterionDecision } from "../evaluation/trace.js";
 import { reportDisplayPolicy } from "../shared/report-policy.js";
@@ -59,7 +61,10 @@ export function createStaticReport(
   };
 }
 
-export function renderStaticReportHtml(report: BuildmarksStaticReport, evaluations: readonly RepositoryEvaluation[] = []): string {
+export function renderStaticReportHtml(input: BuildmarksStaticReport | EvaluationReport, evaluations: readonly RepositoryEvaluation[] = []): string {
+  const profile = "evaluations" in input ? reportView(input) : input.profile;
+  const report = { profile, gaps: input.gaps, repositories: "evaluations" in input ? profile.topRepos : input.repositories };
+  if ("evaluations" in input) evaluations = input.evaluations;
   const hasInsufficientEvidence = report.profile.evidenceStatus === "insufficient";
   const persona = resolveProfilePersona(report.profile);
   const scopeSummary = report.profile.signalVisibility?.privateRepositoriesIncluded === true
@@ -107,9 +112,10 @@ export function renderStaticReportHtml(report: BuildmarksStaticReport, evaluatio
       <p class="muted">Buildmarks static report</p>
       <h1>${escapeHtml(report.profile.username)}</h1>
       <p class="score">${hasInsufficientEvidence ? "Not scored" : `${report.profile.overall}/100`}</p>
-      <p>${hasInsufficientEvidence ? "Buildmarks needs more project information before it can show a score" : escapeHtml(persona?.title ?? signalTypeDisplayLabels[report.profile.signalType])} · ${escapeHtml(scopeSummary)}</p>
+      <p>${hasInsufficientEvidence ? "Buildmarks needs more project information before it can show a score" : escapeHtml(persona?.title ?? (report.profile.signalType ? signalTypeDisplayLabels[report.profile.signalType] : "Not scored"))} · ${escapeHtml(scopeSummary)}</p>
       ${persona === undefined ? "" : `<p>${escapeHtml(persona.description)}</p>`}
       <p class="muted">${escapeHtml(reviewSummary(report.profile))}</p>
+      ${renderMeasurement(profile.assessment?.measurement)}
       ${privateLocalWarning}
       <p class="muted">Generated ${escapeHtml(report.profile.generatedAt)}</p>
     </header>
@@ -146,7 +152,8 @@ export function renderStaticReportHtml(report: BuildmarksStaticReport, evaluatio
 </html>`;
 }
 
-function renderDimension(report: UserSignalReport, dimension: SignalDimension): string {
+function renderDimension(report: ProfileView, dimension: SignalDimension): string {
+  if (report.dimensions[dimension] === undefined) return "";
   const score = safeScore(report.dimensions[dimension]);
   const assessment = report.dimensionAssessments?.[dimension];
   const detail = assessment === undefined
@@ -161,20 +168,27 @@ function renderDimension(report: UserSignalReport, dimension: SignalDimension): 
   </article>`;
 }
 
-function renderRepository(repository: RepoSignal): string {
+function renderRepository(repository: RepositoryView): string {
   const kind = repository.repositoryKind?.kind ?? "general";
   const details = repository.evidence.length === 0
     ? "No repository highlights to show."
     : repository.evidence.slice(0, reportDisplayPolicy.htmlRepositoryEvidenceLimit).map((item) => escapeHtml(item.label)).join(" · ");
   return `<article class="item">
     <h3>${escapeHtml(repository.owner)}/${escapeHtml(repository.name)}</h3>
-    <p><strong>${repository.assessment?.score === null ? "Not scored" : safeScore(repository.overall) + "/100"}</strong></p>
+    <p><strong>${repository.assessment?.score === null ? "Not scored" : safeScore("overall" in repository ? repository.overall : repository.assessment.score) + "/100"}</strong></p>
     <p class="muted">${escapeHtml(formatRepositoryKind(kind))}</p>
+    ${renderMeasurement(repository.assessment?.measurement)}
     <p class="muted">${details}</p>
   </article>`;
 }
 
-function reviewSummary(report: UserSignalReport): string {
+function renderMeasurement(scope: import("../shared/types.js").MeasurementScope | undefined) {
+  if (!scope) return "";
+  const missing = scope.missingDimensions.length ? " · Unavailable: " + scope.missingDimensions.join(", ") : "";
+  return `<p class="muted">${escapeHtml(weightLabel(scope) + missing)}</p>`;
+}
+
+function reviewSummary(report: ProfileView): string {
   if (report.resultStatus === "unavailable") {
     return "Not enough project information yet";
   }
@@ -242,6 +256,7 @@ function renderProjectAssessments(evaluations: readonly RepositoryEvaluation[]):
     }).join("");
     const origin = project.origin === "official" ? "Built-in" : "Custom";
     return `<article><h3>${title} · ${escapeHtml(score)}</h3>
+      ${renderMeasurement(project.assessment.measurement)}
       <p>${origin} policy · ${escapeHtml(project.policyId)} ${escapeHtml(project.version)} · Selected by ${escapeHtml(project.selectedBy)}</p>
       <table><thead><tr><th>Area</th><th>Result</th><th>Checks</th></tr></thead><tbody>${rows}</tbody></table></article>`;
   }).join("");

@@ -89,7 +89,7 @@ export function weightedRepositoryOverall(
   return Math.round(
     applicable.reduce(
       (total, dimension) =>
-        total + (dimensions[dimension].assessment.score ?? 0) * weights[dimension],
+        total + dimensions[dimension].assessment.score! * weights[dimension],
       0
     ) / totalWeight
   );

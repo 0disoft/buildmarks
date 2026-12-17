@@ -74,6 +74,7 @@ test("doctor, demo, verify and compare run offline", async () => {
   const demo = join(root, "result", "demo");
   expect(await readFile(join(demo, "buildmarks.svg"), "utf8")).toContain('width="760"');
   expect(await offline("verify", "--out", demo)).toContain("Verified");
+  expect(JSON.parse(await offline("verify", "--out", demo, "--detailed"))).toEqual({ status: "verified" });
   expect(await offline("doctor", "--out", demo)).toContain("Snapshot: valid");
   await expect(offline("doctor", "other", "--out", demo)).rejects.toThrow("account");
   const policy = join(root, "policy.json");

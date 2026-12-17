@@ -50,3 +50,23 @@ Report v2 adds an optional `reproduction` object. It stores the engine version, 
 The hashes check reproducibility. They do not authenticate the author or prove that the observations came from GitHub. Retain trusted originals. Restore a previous package and its saved outputs to roll back.
 
 Validate comparison JSON with `schemas/buildmarks-comparison-v1.schema.json`. Resolve the report, policy and snapshot schemas from the same directory.
+
+## Detailed verification in 1.7
+
+`verifyEvaluation` and `buildmarks verify` require the same engine version. Use `verifyEvaluationDetailed(snapshot, report, expected)` or `buildmarks verify --detailed` to check the snapshot, policy and recorded result hashes before deciding whether replay is supported. The optional expected policies work as in strict verification.
+
+| JSON status | Meaning | CLI exit |
+| --- | --- | --- |
+| verified | Same engine replay matched | 0 |
+| equivalent | A 1.6.0 report matched the fresh replay projected to the 1.6.0 format | 0 |
+| integrity-only | Hashes matched but the engine version has no approved replay path | 1 |
+| incompatible | Unsupported report schema or methodology | 1 |
+| mismatch | Missing record, invalid data, differing inputs, policies or results | 1 |
+
+The CLI prints JSON to stdout on success and stderr on failure. Hashes alone cannot establish who collected or edited the observations. Supply expected policies independently when checking a third-party report.
+
+## Measurement scope
+
+Profile, repository and project assessments can include `measurement` in report v2. Earlier reports can omit it. `observedWeight` measures the fraction of applicable area weight contributing to the score. `excludedWeight` covers applicable areas with no score, listed in `missingDimensions`. Both shares are zero if no area applies. A measured zero contributes its full weight.
+
+For example, a 75% area scoring 100 and an unavailable 25% area yield 100 points with 75% observed weight. The measurement status is provisional. An area can contribute while some checks are missing, so also inspect criterion coverage. The original profile result status is unchanged. A null score always has unavailable measurement status.

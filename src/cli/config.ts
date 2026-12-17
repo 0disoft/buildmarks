@@ -12,11 +12,11 @@ const commands = {
   evaluate: ["out", "layout", "theme", "policy", "project-policies", "project", "at", "demo"],
   compare: ["out", "before", "after", "at"],
   history: ["out", "previous", "store", "policy"],
-  verify: ["out", "report", "policy", "project-policies"]
+  verify: ["detailed", "out", "report", "policy", "project-policies"]
 };
 
 type Command = keyof typeof commands;
-const switches = new Set(["no-workflow", "private-local", "no-history", "demo"]);
+const switches = new Set(["detailed", "no-workflow", "private-local", "no-history", "demo"]);
 const fields = ["username", "output", "card", "refresh", "history", "historyDirectory",
   "policy", "projectPolicies", ...numericGitHubOptions.values()];
 

@@ -1,3 +1,4 @@
+import { scoringMethodologyVersion } from "../shared/types.js";
 import { buildmarksVersion } from "../shared/version.js";
 import type { ObservationSnapshot } from "../snapshot/snapshot.js";
 import { evaluateSnapshot, type EvaluationOptions, type EvaluationReport } from "./report.js";
@@ -44,23 +45,53 @@ export function verifyEvaluation(snapshot: ObservationSnapshot, report: Evaluati
   const record = report?.reproduction;
   if (!record) return { ok: false, reason: "unrecorded" };
   if (record.engineVersion !== buildmarksVersion) return { ok: false, reason: "engine" };
+  const result = verifyEvaluationDetailed(snapshot, report, expected);
+  if (result.status === "verified") return { ok: true };
+  return { ok: false, reason: result.status === "mismatch" ? result.reason : "result" };
+}
+
+export type DetailedVerificationResult =
+  | { status: "verified" | "equivalent" | "integrity-only" | "incompatible" }
+  | { status: "mismatch"; reason: "unrecorded" | "snapshot" | "policy" | "result" | "invalid" };
+
+export function verifyEvaluationDetailed(snapshot: ObservationSnapshot, report: EvaluationReport,
+  expected: VerificationPolicies = {}): DetailedVerificationResult {
+  const record = report?.reproduction;
+  if (!record) return { status: "mismatch", reason: "unrecorded" };
   try {
-    if (record.snapshotHash !== digest(snapshot)) return { ok: false, reason: "snapshot" };
+    if (record.snapshotHash !== digest(snapshot)) return { status: "mismatch", reason: "snapshot" };
     if (record.policyHash !== digest(report.policy) ||
         (expected.policy !== undefined && record.policyHash !== digest(expected.policy)) ||
         record.projectPoliciesHash !== (report.projectPolicies ? digest(report.projectPolicies) : undefined) ||
         (expected.projectPolicies !== undefined && record.projectPoliciesHash !== digest(expected.projectPolicies))) {
-      return { ok: false, reason: "policy" };
+      return { status: "mismatch", reason: "policy" };
     }
     const { resultHash, ...settings } = record;
-    if (digest({ ...report, reproduction: settings }) !== resultHash) return { ok: false, reason: "result" };
+    if (digest({ ...report, reproduction: settings }) !== resultHash) return { status: "mismatch", reason: "result" };
+    if (report.methodologyVersion !== scoringMethodologyVersion || report.schemaVersion !== "buildmarks-report/v2") {
+      return { status: "incompatible" };
+    }
+    const sameEngine = record.engineVersion === buildmarksVersion;
+    if (!sameEngine && record.engineVersion !== "1.6.0") return { status: "integrity-only" };
     const replay = replaySnapshot(snapshot, {
       ...(report.projectPolicies ? { projectPolicies: report.projectPolicies } : {}),
       policy: report.policy, now: parseInstant(record.evaluatedAt),
       maxRepositories: record.maxRepositories, includeTrace: record.includeTrace
     });
-    return replay.reproduction.resultHash === resultHash ? { ok: true } : { ok: false, reason: "result" };
+    if (sameEngine) {
+      return replay.reproduction.resultHash === resultHash
+        ? { status: "verified" } : { status: "mismatch", reason: "result" };
+    }
+    // Recreate the 1.6 envelope from the fresh replay. Never strip fields from the supplied report.
+    delete replay.profile.assessment.measurement;
+    for (const repo of replay.evaluations) {
+      delete repo.assessment.measurement;
+      if (repo.project) delete repo.project.assessment.measurement;
+    }
+    const { resultHash: currentHash, ...current } = replay.reproduction;
+    const prior = { ...replay, reproduction: { ...current, engineVersion: record.engineVersion } };
+    return digest(prior) === resultHash ? { status: "equivalent" } : { status: "mismatch", reason: "result" };
   } catch {
-    return { ok: false, reason: "invalid" };
+    return { status: "mismatch", reason: "invalid" };
   }
 }

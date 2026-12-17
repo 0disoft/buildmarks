@@ -55,12 +55,22 @@ test("project dimensions retain unknown, inapplicable and capped results", () =>
     { id: "unknown", label: "Release", weight: 0.2, criteria: ["shipping.release"] },
     { id: "readme", label: "Readme", weight: 0.8, criteria: ["usability.readme"] }
   ] });
-  const item = evaluateSnapshot(snapshot, { projectPolicies: custom }).evaluations[0]!;
+  const report = evaluateSnapshot(snapshot, { projectPolicies: custom });
+  const item = report.evaluations[0]!;
+  expect(item.project!.assessment).toMatchObject({ score: 40, measurement: {
+    resultStatus: "provisional", observedWeight: 0.8, missingDimensions: ["unknown"]
+  } });
+  expect(item.project!.assessment.measurement!.excludedWeight).toBeCloseTo(0.2);
+  expect(renderProjectPolicyCard(item)).toContain("Provisional · 80% weight observed");
+  expect(renderStaticReportHtml(report)).toContain("80% weight observed · Unavailable: unknown");
   expect(item.project!.dimensions[0]).toMatchObject({ applicability: "unavailable", score: null });
   expect(item.project!.dimensions[1]).toMatchObject({ presenceOnlyCapApplied: true, score: 40 });
   expect(renderProjectPolicyCard(item)).toContain("Excluded from score");
   const docs = importLegacyProfile({ ...fixture, repositories: [{ ...base, repositoryKind: "documentation" }] });
   const result = evaluateSnapshot(docs, { projectPolicies: rules() });
+  expect(result.evaluations[0]!.project!.assessment.measurement).toMatchObject({
+    observedWeight: 1, excludedWeight: 0, missingDimensions: []
+  });
   expect(result.evaluations[0]!.project!.dimensions[0]!.applicability).toBe("not-applicable");
 });
 

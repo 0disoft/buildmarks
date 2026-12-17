@@ -1,3 +1,4 @@
+import { measured } from "./measurement.js";
 import { aggregateScoreAssessments, summarizeCriteria } from "../scoring/assessment.js";
 import { methodologyCriteria } from "../scoring/methodology-v2.js";
 import { repositoryKinds, type RepositoryKind, type ScoreAssessment } from "../shared/types.js";
@@ -140,7 +141,9 @@ export function compileProjectPolicies(set: ProjectPolicySet, repositoryIds: Rea
       policyId: id, version: policy.version, policyHash: hashes.get(id)!,
       origin: officialProjectPolicies.includes(policy) ? "official" : "custom",
       selectedBy: repositories.has(repo.id) ? "repository" : kinds.has(kind) ? "kind" : "default",
-      assessment: aggregateScoreAssessments(dimensions, dimensions.map(d => d.weight)), dimensions
+      assessment: measured(aggregateScoreAssessments(dimensions, dimensions.map(d => d.weight)),
+        dimensions.map(area => ({ id: area.id, weight: area.weight, assessment: area }))),
+      dimensions
     };
   };
 }

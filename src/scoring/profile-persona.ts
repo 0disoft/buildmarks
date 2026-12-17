@@ -41,7 +41,9 @@ export function classifyProfilePersona(
 }
 
 /** Recompute from scores so edited or older reports cannot carry stale display copy. */
-export function resolveProfilePersona(report: UserSignalReport): ProfilePersona | undefined {
+export function resolveProfilePersona(report: UserSignalReport | (PersonaClassificationOptions & Pick<UserSignalReport, "resultStatus" | "evidenceStatus"> & {
+  dimensions: Partial<Record<SignalDimension, number>>;
+})): ProfilePersona | undefined {
   if (report.evidenceStatus === "insufficient" || report.resultStatus === "unavailable") return undefined;
   return classifyProfilePersona(report.dimensions, report);
 }

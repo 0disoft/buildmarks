@@ -21,7 +21,7 @@ Usage: buildmarks <command> [options]
   evaluate [snapshot]   Evaluate offline [--demo] [--project id] [--at ISO]
   compare [snapshot]    Compare policies [--before file] --after file [--at ISO]
   history [snapshot]    Track changes [--previous file | --store directory]
-  verify [snapshot]     Replay and verify [--report file]
+  verify [snapshot]     Replay and verify [--report file] [--detailed]
 
 Settings: --config file, --out directory, --policy file, --project-policies file
 Card: --layout compact|detailed, --theme auto|dark|light
@@ -85,6 +85,7 @@ export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCol
   const offline = [command === "compare" ? "compare-policies" : command, input];
   if (command === "verify") offline.push("--report", flags.get("report") ?? join(output, "buildmarks-report.json"));
   else offline.push("--out", output);
+  if (flags.has("detailed")) offline.push("--detailed");
   if (command === "history") offline.push(...historyArgs(settings));
   for (const [key, path] of files) offline.push("--" + key, path);
   for (const key of ["before", "after", "at", "project"]) {

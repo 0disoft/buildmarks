@@ -1,6 +1,7 @@
 import { cardDisplayPolicy } from "./layout-policy.js";
 import { methodologyCriteria, type CriterionCheck } from "../scoring/methodology-v2.js";
-import type { RepoSignal, SignalDimension, SignalType } from "../shared/types.js";
+import type { RepositoryView } from "./report-view.js";
+import type { SignalDimension, SignalType } from "../shared/types.js";
 
 export interface CardProject {
   name: string;
@@ -41,12 +42,12 @@ const preferredDimensions: Record<SignalType, readonly SignalDimension[]> = {
 };
 
 /** Select display examples from the report's existing sample without changing scores. */
-export function selectCardProjects(repositories: readonly RepoSignal[], signalType: SignalType): CardProject[] {
+export function selectCardProjects(repositories: readonly RepositoryView[], signalType: SignalType): CardProject[] {
   const preferred = Object.hasOwn(preferredDimensions, signalType) ? preferredDimensions[signalType] : [];
   const candidates = repositories.flatMap((repository) => {
     if (repository.assessment?.score === null || repository.assessment?.applicability === "unavailable") return [];
     const seen = new Set<string>();
-    const details = (repository.evidenceLedger ?? repository.evidence).flatMap((evidence) => {
+    const details = ("evidenceLedger" in repository && repository.evidenceLedger || repository.evidence).flatMap((evidence) => {
       const criterion = evidence.criterionId === undefined ? undefined : criteria.get(evidence.criterionId);
       const fact = criterion === undefined ? undefined : facts[criterion.check];
       if (evidence.level !== "positive" || criterion === undefined || fact === undefined) return [];

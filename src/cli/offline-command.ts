@@ -2,7 +2,7 @@ import { runHistory } from "./history.js";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { comparePolicies, importLegacyProfile, parseSnapshot, renderProjectPolicyCard, renderPolicyComparisonHtml, renderStaticReportHtml,
-  replaySnapshot, renderUserSignalCard, verifyEvaluation, type RenderCardOptions, type EvaluationPolicy, type ProjectPolicySet, type EvaluationReport } from "../index.js";
+  replaySnapshot, renderUserSignalCard, verifyEvaluation, verifyEvaluationDetailed, type RenderCardOptions, type EvaluationPolicy, type ProjectPolicySet, type EvaluationReport } from "../index.js";
 import { parseInstant } from "../evaluation/replay.js";
 import { isMissingOptionValue } from "./args.js";
 import { assertInputNotReplaced } from "./input-output.js";
@@ -28,6 +28,8 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
   if (!input || isMissingOptionValue(input) || !["evaluate", "compare-policies", "verify", "history"].includes(command ?? "")) {
     throw new Error(usage);
   }
+  const detailed = command === "verify" && flags.at(-1) === "--detailed";
+  if (detailed) flags.pop();
   const allowed = command === "history" ? ["--store", "--previous", "--policy", "--out"] :
     command === "verify" ? ["--report", "--policy", "--project-policies"] :
     command === "evaluate" ? ["--policy", "--project-policies", "--project", "--out", "--at"] : ["--before", "--after", "--out", "--at"];
@@ -53,8 +55,14 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
     const path = options.get("--report");
     if (!path) throw new Error(usage);
     const expected = await policy("--policy");
-    const result = verifyEvaluation(snapshot, await readJson(path) as EvaluationReport,
-      { ...projectOptions, ...(expected ? { policy: expected } : {}) });
+    const report = await readJson(path) as EvaluationReport;
+    const policies = { ...projectOptions, ...(expected ? { policy: expected } : {}) };
+    if (detailed) {
+      const result = verifyEvaluationDetailed(snapshot, report, policies);
+      if (result.status === "verified" || result.status === "equivalent") return JSON.stringify(result);
+      throw new Error(JSON.stringify(result));
+    }
+    const result = verifyEvaluation(snapshot, report, policies);
     if (!result.ok) throw new Error("Verification failed: " + result.reason);
     const checked = [expected && "profile policy", projectPath && "project policies"].filter(Boolean);
     return "Verified snapshot, policy and replayed result." +

@@ -306,6 +306,17 @@
         "coverage"
       ],
       "properties": {
+        "measurement": {
+          "type": "object",
+          "required": ["observedWeight", "excludedWeight", "missingDimensions", "resultStatus"],
+          "properties": {
+            "observedWeight": { "type": "number", "minimum": 0, "maximum": 1 },
+            "excludedWeight": { "type": "number", "minimum": 0, "maximum": 1 },
+            "missingDimensions": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+            "resultStatus": { "enum": ["confirmed", "provisional", "unavailable"] }
+          },
+          "additionalProperties": false
+        },
         "applicability": {
           "enum": [
             "applicable",

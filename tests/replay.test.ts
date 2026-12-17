@@ -1,10 +1,11 @@
+import { digest } from "../src/evaluation/digest";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { comparePolicies, defaultPolicy, importLegacyProfile, renderPolicyComparisonHtml,
-  replaySnapshot, verifyEvaluation, type EvaluationPolicy } from "../src/index";
+  replaySnapshot, verifyEvaluation, verifyEvaluationDetailed, type EvaluationPolicy } from "../src/index";
 import { runOffline } from "../src/cli/offline";
 import { privateLocalSignalVisibility } from "../src/legacy";
 
@@ -110,4 +111,38 @@ test("offline CLI protects input and existing files on collisions or invalid pol
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("detailed verification separates integrity, compatibility and semantic replay", () => {
+  const snapshot = importLegacyProfile(fixture);
+  const report = replaySnapshot(snapshot);
+  const check = () => verifyEvaluationDetailed(snapshot, report);
+  function seal() {
+    const { resultHash, ...settings } = report.reproduction;
+    report.reproduction.resultHash = digest({ ...report, reproduction: settings });
+  }
+  expect(check()).toEqual({ status: "verified" });
+  report.reproduction.engineVersion = "9.0.0";
+  expect(check()).toEqual({ status: "mismatch", reason: "result" });
+  seal();
+  expect(check()).toEqual({ status: "integrity-only" });
+  expect(verifyEvaluationDetailed(snapshot, report, { policy: after })).toEqual({ status: "mismatch", reason: "policy" });
+  expect(verifyEvaluationDetailed({ ...snapshot, username: "other" }, report)).toEqual({ status: "mismatch", reason: "snapshot" });
+  const methodology = report.methodologyVersion;
+  report.methodologyVersion = "99.0.0";
+  seal();
+  expect(check()).toEqual({ status: "incompatible" });
+  report.methodologyVersion = methodology;
+  report.reproduction.engineVersion = "1.6.0";
+  delete report.profile.assessment.measurement;
+  for (const repo of report.evaluations) {
+    delete repo.assessment.measurement;
+    if (repo.project) delete repo.project.assessment.measurement;
+  }
+  seal();
+  expect(check()).toEqual({ status: "equivalent" });
+  expect(verifyEvaluation(snapshot, report)).toEqual({ ok: false, reason: "engine" });
+  report.profile.assessment.score = 999;
+  seal();
+  expect(check()).toEqual({ status: "mismatch", reason: "result" });
 });

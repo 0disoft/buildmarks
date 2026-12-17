@@ -59,7 +59,15 @@ export interface AssessmentCoverage {
   ratio: number;
 }
 
+export interface MeasurementScope {
+  observedWeight: number;
+  excludedWeight: number;
+  missingDimensions: string[];
+  resultStatus: ResultStatus;
+}
+
 export interface ScoreAssessment {
+  measurement?: MeasurementScope;
   score: number | null;
   confidence: AssessmentConfidence | null;
   coverage: AssessmentCoverage;

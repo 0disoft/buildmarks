@@ -27,7 +27,8 @@ export function renderCompactCard(content: CompactCardContent): string {
   const height = content.includesPrivate ? compactCardSize.privateHeight : compactCardSize.publicHeight;
   const score = content.scoreXml.split("/")[0]!;
   const checked = content.checkedXml.match(/\d+%/)?.[0] ?? "—";
-  const checkedLabel = content.checkedXml.includes("Early look") ? `~${checked}` : checked;
+  const checkedLabel = content.checkedXml.includes("weight observed") ? `~${checked} weight`
+    : content.checkedXml.includes("Early look") ? `~${checked}` : checked;
   const date = content.generatedXml.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "Undated";
   const count = Number.isSafeInteger(content.reviewedCount) && content.reviewedCount >= 0 ? content.reviewedCount : 0;
   const total = content.totalOwnedRepositoryCount;

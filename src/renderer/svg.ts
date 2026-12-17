@@ -1,4 +1,6 @@
-import type { RepositoryEvaluation } from "../evaluation/report.js";
+import { reportView, type ProfileView } from "./report-view.js";
+import { weightLabel } from "../evaluation/measurement.js";
+import type { EvaluationReport, RepositoryEvaluation } from "../evaluation/report.js";
 import type { HistoryReport } from "../evaluation/history.js";
 import { cardDisplayPolicy, detailedCardSize } from "./layout-policy.js";
 import {
@@ -72,10 +74,11 @@ const tierBands = [
 ] as const;
 
 export function renderUserSignalCard(
-  report: UserSignalReport,
+  input: UserSignalReport | EvaluationReport,
   options: RenderCardOptions = {}
 ): string {
-  if (report.evidenceStatus === "insufficient" || report.resultStatus === "unavailable") {
+  const report = "evaluations" in input ? reportView(input) : input;
+  if (report.signalType === null || report.overall === null || report.evidenceStatus === "insufficient" || report.resultStatus === "unavailable") {
     return renderFallbackCard("Buildmarks needs more project information before it can show a score", options);
   }
 
@@ -92,10 +95,11 @@ export function renderUserSignalCard(
   const footerLabel = includesPrivateSignals
     ? `Buildmarks ${brandVersion} · ${privateLocalSignalVisibility.cardLabel} · ${generatedDate}`
     : `Buildmarks ${brandVersion} · Public GitHub · ${generatedDate}`;
-  const footerNote = formatCheckedShare(
-    profileCheckedRatio(report),
-    report.resultStatus === "provisional"
-  );
+  const measurement = report.assessment?.measurement;
+  const footerNote = measurement?.resultStatus === "provisional" && measurement.missingDimensions.length
+    ? weightLabel(measurement)
+    : formatCheckedShare(profileCheckedRatio(report),
+        measurement?.resultStatus === "provisional" || report.resultStatus === "provisional");
   const context = buildProfileCardContext(report);
   const dimensions: ProfileCardRow[] = signalDimensions.map((dimension) => {
     if (context.contextualDimensions.has(dimension)) {
@@ -461,7 +465,7 @@ function renderStyles(): string {
   `;
 }
 
-function buildDescription(report: UserSignalReport, overall: number): string {
+function buildDescription(report: ProfileView, overall: number): string {
   const context = buildProfileCardContext(report);
   const detailCount = countProfileSignals(report);
   const repositoryCount = report.selection?.evaluatedCount ?? report.topRepos.length;
@@ -486,7 +490,7 @@ type ProfileCardContext = {
   contextualDimensions: Set<SignalDimension>;
 };
 
-function buildProfileCardContext(report: UserSignalReport): ProfileCardContext {
+function buildProfileCardContext(report: ProfileView): ProfileCardContext {
   const contextualDimensions = new Set([
     ...(report.unavailableDimensions ?? []),
     ...(report.notApplicableDimensions ?? [])
@@ -536,7 +540,7 @@ function formatCheckedShare(checkedRatio: number | undefined, isEarlyLook: boole
   return isEarlyLook ? `Early look · ${checkedLabel}` : checkedLabel;
 }
 
-function profileCheckedRatio(report: UserSignalReport): number | undefined {
+function profileCheckedRatio(report: ProfileView): number | undefined {
   const projectRatio = report.coverage?.ratio;
   const repositoryRatio = report.selection?.checkedRatio;
   if (typeof projectRatio !== "number") {
@@ -548,7 +552,7 @@ function profileCheckedRatio(report: UserSignalReport): number | undefined {
   return Math.min(projectRatio, repositoryRatio);
 }
 
-function countProfileSignals(report: UserSignalReport): number {
+function countProfileSignals(report: ProfileView): number {
   const unavailableDimensions = new Set(report.unavailableDimensions ?? []);
   const keys = new Set<string>();
 
@@ -558,7 +562,9 @@ function countProfileSignals(report: UserSignalReport): number {
         return;
       }
 
-      repository.dimensions[dimension].evidence.forEach((item) => {
+      const area = repository.dimensions[dimension]!;
+      const evidence = "criteria" in area ? repository.evidence.filter(item => item.dimension === dimension) : area.evidence;
+      evidence.forEach((item) => {
         if (item.level === "positive") {
           keys.add(`${item.source}:${item.label}`);
         }
@@ -712,10 +718,12 @@ export function renderProjectPolicyCard(repo: RepositoryEvaluation, options: Ren
       <text x="${scoreX}" y="${y}" class="score">${escapeXml(value)}</text>${bar}`;
   }).join("\n");
   const coverage = project.assessment.coverage;
+  const measurement = project.assessment.measurement;
+  const weight = measurement ? " · " + weightLabel(measurement) : "";
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" class="card card-${normalizeTheme(options.theme)}" role="img" width="${cardWidth}" height="${height}" viewBox="0 0 ${cardWidth} ${height}" aria-labelledby="title desc">
   <title id="title">${escapeXml(title)}</title>
-  <desc id="desc">${escapeXml([scope, policy, score, ...project.dimensions.map(area => area.label + " " + (area.score ?? "not scored"))].join(" · "))}</desc>
+  <desc id="desc">${escapeXml([scope, policy, score + weight, ...project.dimensions.map(area => area.label + " " + (area.score ?? "not scored"))].join(" · "))}</desc>
   ${renderDefs()}
   <style>${renderStyles()}</style>
   <rect width="${cardWidth}" height="${height}" class="bg"/>
@@ -724,6 +732,6 @@ export function renderProjectPolicyCard(repo: RepositoryEvaluation, options: Ren
   <text x="36" y="99" class="name">${escapeXml(fitText(title, 38))}</text>
   <text x="${rightEdgeX}" y="99" class="overall">${escapeXml(score)}</text>
   ${rows}
-  <text x="36" y="${height - 40}" class="footer">${escapeXml("Buildmarks " + brandVersion + " · " + scope + " · " + coverage.observed + "/" + coverage.expected + " checks observed")}</text>
+  <text x="36" y="${height - 40}" class="footer">${escapeXml("Buildmarks " + brandVersion + " · " + scope + " · " + coverage.observed + "/" + coverage.expected + " checks observed" + weight)}</text>
 </svg>`;
 }

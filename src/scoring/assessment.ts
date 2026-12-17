@@ -119,7 +119,7 @@ export function aggregateScoreAssessments(
 
   const totalWeight = scored.reduce((total, item) => total + item.weight, 0);
   const weightedScore = scored.reduce(
-    (total, { assessment, weight }) => total + (assessment.score ?? 0) * weight,
+    (total, { assessment, weight }) => total + assessment.score! * weight,
     0
   );
 

@@ -1,3 +1,4 @@
+import { measured } from "./measurement.js";
 import { compileProjectPolicies, defaultProjectPolicies, type ProjectPolicySet, type ProjectAssessment } from "./project-policy.js";
 import { recordEvaluation, type RecordedReport, type Reproduction } from "./digest.js";
 import type { CriterionReuse } from "../scoring/assessment.js";
@@ -6,7 +7,7 @@ import { evaluatedGaps, traceEvaluation, type EvaluationTrace } from "./trace.js
 import { renderStaticReportHtml as renderHtml } from "../reporter/static-report.js";
 import { renderUserSignalCard as renderCard, type RenderCardOptions } from "../renderer/svg.js";
 import { profileFromSnapshot, type ObservationSnapshot } from "../snapshot/snapshot.js";
-import { dimensionLabels, scoringMethodologyVersion, signalDimensions, type RepoSignalV2, type RepositoryInput, type SignalDimension,
+import { scoringMethodologyVersion, signalDimensions, type RepoSignalV2, type RepositoryInput,
   type DimensionAssessment, type ScoreAssessment, type UserSignalReportV2, type UserSignalGapsReport,
   type SignalType, type Evidence } from "../shared/types.js";
 import { compilePolicy, defaultPolicy, type EvaluationPolicy } from "./policy.js";
@@ -72,6 +73,9 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
     ...(options.now ? { now: options.now } : {}),
     ...(options.maxRepositories === undefined ? {} : { maxRepositories: options.maxRepositories })
   }, reuse, priorAreas);
+  function withScope(score: ScoreAssessment, areas: Record<string, ScoreAssessment>, provisional = false) {
+    return measured(score, policy.dimensions.map(({ id, weight }) => ({ id, weight, assessment: areas[id]! })), provisional);
+  }
   const highlights = new Set(profile.evidence);
   const highlightIds: string[] = [];
   const selected = new Set(displayed.map(item => item.input));
@@ -95,7 +99,7 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
       }
       assessments[dimension] = assessment;
     }
-    const evaluation: RepositoryEvaluation = { ...result, id, dimensions: assessments, evidence: records };
+    const evaluation: RepositoryEvaluation = { ...result, id, assessment: withScope(result.assessment, assessments), dimensions: assessments, evidence: records };
     if (assessProject) evaluation.project = assessProject(evaluation);
     if (options.includeTrace !== false || selected.has(repository)) {
       evaluation.trace = traceEvaluation(evaluation, source, repository);
@@ -138,7 +142,9 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
     version: 2, schemaVersion: "buildmarks-report/v2", methodologyVersion: scoringMethodologyVersion,
     snapshotId: snapshot.snapshotId, policy: structuredClone(policy),
     ...(projectPolicies ? { projectPolicies: structuredClone(projectPolicies) } : {}),
-    profile: { ...summary, dimensions: dimensionAssessments, highlightIds,
+    profile: { ...summary,
+      assessment: withScope(summary.assessment, dimensionAssessments, summary.resultStatus === "provisional"),
+      dimensions: dimensionAssessments, highlightIds,
       signalType: unavailable ? null : signalType, ...(!unavailable && persona ? { persona } : {}) },
     evaluations,
     views: { featuredRepositoryIds },
@@ -146,35 +152,10 @@ export function evaluateWithReuse(snapshot: ObservationSnapshot, options: Evalua
   }, options.includeTrace !== false);
 }
 
-// Numeric placeholders are private to the original card layouts, never serialized.
-function presentation(report: EvaluationReport): UserSignalReportV2 {
-  const { profile, evaluations, views } = report;
-  const evidenceLedger = evaluations.flatMap(item => item.evidence);
-  const highlights = new Set(profile.highlightIds);
-  const topRepos = views.featuredRepositoryIds.map(id => {
-    const repo = evaluations.find(item => item.id === id);
-    if (!repo) throw new Error("Unknown featured repository");
-    const dimensions = {} as RepoSignalV2["dimensions"];
-    for (const key of signalDimensions) {
-      const assessment = repo.dimensions[key]!;
-      dimensions[key] = { key, label: dimensionLabels[key], maxScore: 100,
-        score: assessment.score ?? 0, assessment, evidence: repo.evidence.filter(item => item.dimension === key) };
-    }
-    return { ...repo, dimensions, weight: 1, overall: repo.assessment.score ?? 0, evidenceLedger: repo.evidence };
-  });
-  const dimensions = {} as Record<SignalDimension, number>;
-  for (const key of signalDimensions) dimensions[key] = profile.dimensions[key]!.score ?? 0;
-  return { ...profile, topRepos, evidenceLedger, evidence: evidenceLedger.filter(item => highlights.has(item.id)),
-    confidence: profile.assessment.confidence, coverage: profile.assessment.coverage,
-    dimensionAssessments: profile.dimensions as Record<SignalDimension, ScoreAssessment>, dimensions,
-    signalType: profile.signalType ?? "General Signal Profile", overall: profile.assessment.score ?? 0 };
-}
-
 export function renderUserSignalCard(report: EvaluationReport, options?: RenderCardOptions) {
-  return renderCard(presentation(report), options);
+  return renderCard(report, options);
 }
 
 export function renderStaticReportHtml(report: EvaluationReport) {
-  const profile = presentation(report);
-  return renderHtml({ version: 1, profile, repositories: profile.topRepos, gaps: report.gaps }, report.evaluations);
+  return renderHtml(report);
 }

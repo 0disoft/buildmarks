@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.7.0 - 2026-12-18
+
+- Show the share of applicable weight used for profile, repository and project scores. Preserve scoring rules and the report v2 envelope.
+- Add detailed verification with replay support for 1.6.0 reports. Keep strict verification as the default.
+- Render evaluation records directly and isolate legacy snapshot conversion.
+
 ## v1.6.0 - 2026-12-18
 
 - Add the Node.js 22+ `buildmarks` command for setup, diagnostics, snapshot collection, refresh, offline evaluation, comparison, history and verification.

@@ -4,7 +4,7 @@ import { snapshotFromCollected } from "./snapshot/snapshot.js";
 
 export { refreshGitHub, type RefreshOptions } from "./collector/refresh.js";
 export { buildmarksVersion } from "./shared/version.js";
-export { scoringMethodologyVersion, type ScoreAssessment, type DimensionAssessment } from "./shared/types.js";
+export { scoringMethodologyVersion, type MeasurementScope, type ScoreAssessment, type DimensionAssessment } from "./shared/types.js";
 export { defaultGitHubCollectorPolicy, privateLocalGitHubCollectorPolicy, type GitHubCollectorPolicy } from "./collector/policy.js";
 export { GitHubCollectorError, type CollectPublicGitHubProfileOptions, type GitHubCollectorFetch } from "./collector/github-client.js";
 export { createGitHubRequestLimiter } from "./collector/request-limiter.js";
@@ -17,7 +17,7 @@ export { evaluateSnapshot, renderUserSignalCard, renderStaticReportHtml, type Ev
   type EvidenceRecord, type EvaluationReport, type ProfileEvaluation, type RepositoryEvaluation } from "./evaluation/report.js";
 export type { CriterionDecision, EvaluationTrace } from "./evaluation/trace.js";
 export type { RecordedReport, Reproduction } from "./evaluation/digest.js";
-export { replaySnapshot, verifyEvaluation, type VerificationPolicies, type VerificationResult } from "./evaluation/replay.js";
+export { replaySnapshot, verifyEvaluation, verifyEvaluationDetailed, type DetailedVerificationResult, type VerificationPolicies, type VerificationResult } from "./evaluation/replay.js";
 export { comparePolicies, type ComparisonOptions, type PolicyComparison } from "./evaluation/comparison.js";
 export { renderPolicyComparisonHtml } from "./reporter/comparison.js";
 export { analyzeHistory, type HistoryReport } from "./evaluation/history.js";

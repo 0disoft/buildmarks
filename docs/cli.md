@@ -1,6 +1,6 @@
 # Buildmarks CLI
 
-Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.6.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
+Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.7.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
 
 ## First run
 
@@ -44,6 +44,8 @@ Explicit flags take precedence over settings in `buildmarks.config.json` in the 
 - `evaluate [snapshot]` renders a card and reports. Use `--project id` for a project policy card. For undated snapshots pass `--at` with an ISO timestamp.
 - `compare [snapshot] --after file [--before file]` compares explicit policies, defaulting the baseline to the built-in policy. Supports `--at` and the alias `compare-policies`.
 - `history [snapshot]` archives a dated snapshot and renders trends. Use `--previous file` for a comparison without archiving.
-- `verify [snapshot] [--report file]` replays a report and checks configured policies when provided.
+- `verify [snapshot] [--report file] [--detailed]` replays a report and checks configured policies when provided.
+
+Use `verify --detailed` for [cross-version verification and JSON statuses](offline-replay.md#detailed-verification-in-17). Only verified and equivalent results exit successfully.
 
 Omitted snapshot and report paths refer to the files in the output directory. Failures return a nonzero exit code.
