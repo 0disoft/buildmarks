@@ -81,3 +81,29 @@ test("workspace collects public owners once, preserves scores, replays offline a
     await rm(root, { recursive: true, force: true });
   }
 }, 30000);
+
+test("workspace distinguishes a final HTTP failure from a blocked request", async () => {
+  const root = await mkdtemp(join(tmpdir(), "buildmarks-budget-"));
+  try {
+    const config = join(root, "config.json");
+    const run = () => runBuildmarks(["workspace", "refresh", "--config", config, "--out", root], async url => {
+      const path = new URL(url).pathname;
+      if (path === "/users/empty/repos") return Response.json([]);
+      if (path === "/users/limited/repos") return Response.json([repo("limited", 1)]);
+      return Response.json({}, { status: 429 });
+    });
+    await writeFile(config, JSON.stringify({ name: "test", accounts: ["blocked", "limited", "empty"], accountBudget: 1 }));
+    await run();
+    const saved = await readFile(join(root, "workspace-report.json"), "utf8");
+    expect(JSON.parse(saved).sources).toMatchObject([
+      { owner: "blocked", status: "failed", requests: 1 },
+      { owner: "limited", status: "budget", requests: 1 },
+      { owner: "empty", status: "ok", requests: 1 }
+    ]);
+    await writeFile(config, JSON.stringify({ name: "test", accounts: ["blocked"], accountBudget: 1 }));
+    await expect(run()).rejects.toThrow("github_rate_limited (HTTP 429)");
+    expect(await readFile(join(root, "workspace-report.json"), "utf8")).toBe(saved);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { collectWorkspaceOwner, type GitHubCollectorFetch } from "../collector/github-client.js";
+import { collectWorkspaceOwner, GitHubCollectorError, type GitHubCollectorFetch } from "../collector/github-client.js";
 import { copyGitHubCollectorPolicy, defaultGitHubCollectorPolicy } from "../collector/policy.js";
 import { digest } from "../evaluation/digest.js";
 import { analyzeWorkspace, type WorkspaceSource } from "../evaluation/workspace.js";
@@ -103,6 +103,10 @@ export async function runWorkspace(args: readonly string[], fetcher: GitHubColle
       const now = new Date();
       const seen = new Set<string>();
       const sources: WorkspaceSource[] = [];
+      const diagnostics = new Set<string>();
+      function recordFailure(owner: string, code: string, status?: number) {
+        diagnostics.add(owner + " · " + code + (status === undefined ? "" : " (HTTP " + status + ")"));
+      }
       let remaining = config.totalBudget;
       for (const owner of config.owners) {
         const source: WorkspaceSource = { owner, requests: 0, failures: 0, status: "budget" };
@@ -116,17 +120,19 @@ export async function runWorkspace(args: readonly string[], fetcher: GitHubColle
         const names = config.explicit.filter(path => path.startsWith(owner + "/")).map(path => path.split("/")[1]!);
         const type = config.organizations.has(owner) ? "organization" : config.accounts.has(owner) ? "user" : "explicit";
         try {
-          const { profile, missing } = await collectWorkspaceOwner(owner, { now, policy, ...(token ? { token } : {}),
+          const { profile, missing, lookupFailures } = await collectWorkspaceOwner(owner, { now, policy, ...(token ? { token } : {}),
             fetcher: (url, init) => {
-              if (!remaining || source.requests >= cap) throw new Error("Workspace budget exhausted");
+              if (!remaining || source.requests >= cap) throw new GitHubCollectorError("github_request_budget_exhausted", "Workspace budget exhausted");
               remaining--;
               source.requests++;
               return fetcher(url, init);
             } }, type, names, config.excluded, seen);
           const snapshot = snapshotFromCollected(profile);
           source.failures = missing + (profile.repositoryCollectionFailureCount ?? 0);
+          const failures = [...lookupFailures, ...(profile.repositoryCollectionFailures ?? [])];
+          for (const failure of failures) recordFailure(owner, failure.code, failure.status);
           if (source.failures > 0 && snapshot.repositories.length === 0) {
-            source.status = "failed";
+            source.status = failures.some(failure => failure.code === "github_request_budget_exhausted") ? "budget" : "failed";
             continue;
           }
           source.status = source.failures ? "partial" : "ok";
@@ -134,12 +140,18 @@ export async function runWorkspace(args: readonly string[], fetcher: GitHubColle
           for (const repo of snapshot.repositories) seen.add(repo.id.slice(7));
           snapshots.push(snapshot);
           files.push({ path: snapshotPath(source.hash), content: json(snapshot) });
-        } catch {
+        } catch (error) {
+          const failure = error instanceof GitHubCollectorError ? error : undefined;
           source.failures++;
-          source.status = source.requests >= cap ? "budget" : "failed";
+          source.status = failure?.code === "github_request_budget_exhausted" ? "budget" : "failed";
+          recordFailure(owner, failure?.code ?? "workspace_collection_failed", failure?.status);
         }
       }
-      if (!snapshots.length) throw new Error("No workspace source collected. Existing reports preserved.");
+      if (!snapshots.length) {
+        const reason = diagnostics.size ? " " + [...diagnostics].join(", ") : "";
+        throw new Error("No workspace source collected. Existing reports preserved." + reason);
+      }
+      for (const detail of diagnostics) console.error("Workspace collection:", detail);
       runs.push({ at: now.toISOString(), sources, ids: [] });
     } else {
       if (!runs.length) throw new Error("Refresh the workspace first");

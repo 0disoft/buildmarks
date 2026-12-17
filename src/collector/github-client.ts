@@ -140,6 +140,7 @@ export async function collectWorkspaceOwner(username: string, options: CollectPu
   const { client, policy } = context;
   const repos = new Map<string, GitHubRepositoryResponse>();
   let missing = 0;
+  const lookupFailures = new Map<string, RepositoryCollectionFailureSummary>();
   function add(repo: GitHubRepositoryResponse) {
     const name = repo.name.toLowerCase();
     if (repo.private || !repo.githubId || repo.owner.login.toLowerCase() !== username ||
@@ -157,7 +158,9 @@ export async function collectWorkspaceOwner(username: string, options: CollectPu
       try {
         const repo = asRepositoryResponse(await client.fetchJson("/repos/" + username + "/" + encodeURIComponent(name)));
         if (repo.name.toLowerCase() !== name || !add(repo)) missing++;
-      } catch {
+      } catch (error) {
+        client.assertActive();
+        recordRepositoryCollectionFailure(lookupFailures, error);
         missing++;
       }
     }
@@ -165,7 +168,7 @@ export async function collectWorkspaceOwner(username: string, options: CollectPu
     const profile = buildCollectedProfile(context, repos.size, batch, batch.repositories);
     // Workspace maintenance reports include older projects too.
     delete profile.activityWindowDays;
-    return { profile, missing };
+    return { profile, missing, lookupFailures: [...lookupFailures.values()] };
   } finally {
     client.dispose();
   }
