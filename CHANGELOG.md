@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.3.0 - 2026-12-18
+
+- Compare dated snapshots under one policy, matching public GitHub IDs across renames.
+- Separate project changes from time effects, sample changes, coverage and applicability. Never join private aliases.
+- Add append-only local history, a JSON contract, a static HTML timeline and an SVG card for the latest interval.
+
 ## v1.2.0 - 2026-12-18
 
 - Replay saved snapshots and compare two evaluation policies offline at one fixed time.

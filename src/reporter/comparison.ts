@@ -3,12 +3,12 @@ import { dimensionLabels } from "../shared/types.js";
 import { privateLocalPublicCommitWarning } from "../shared/private-local-warning.js";
 import { escapeHtml, reportStyles } from "./static-report.js";
 
-function format(value: number | null, signed = false) {
+export function format(value: number | null, signed = false) {
   if (value === null) return "—";
   return (signed && value > 0 ? "+" : "") + escapeHtml(String(value));
 }
 
-function cells(change: PolicyComparison["overall"]) {
+export function cells(change: PolicyComparison["overall"]) {
   return `<td>Before ${format(change.before)}</td><td>After ${format(change.after)}</td>
     <td>Change ${format(change.delta, true)}</td>`;
 }

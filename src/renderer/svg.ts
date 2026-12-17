@@ -1,3 +1,4 @@
+import type { HistoryReport } from "../evaluation/history.js";
 import { cardDisplayPolicy, detailedCardSize } from "./layout-policy.js";
 import {
   dimensionLabels,
@@ -652,4 +653,36 @@ function scoreTier(score: number): string {
 
 function normalizeTheme(value: unknown): "auto" | "dark" | "light" {
   return value === "dark" || value === "light" || value === "auto" ? value : "auto";
+}
+
+export function renderHistoryCard(report: HistoryReport, options: RenderCardOptions = {}): string {
+  const latest = report.intervals.at(-1);
+  const date = report.points.at(-1)!.collectedAt.slice(0, 10);
+  const period = latest ? latest.from.slice(0, 10) + " → " + date : date;
+  const scope = report.visibility === "private-local" ? "Private-local · public matches only" : "Public projects";
+  const summary = !latest ? "Baseline recorded" : latest.overall.delta === null ? "No comparable scores"
+    : `${latest.overall.before} → ${latest.overall.after}  (${latest.overall.delta > 0 ? "+" : ""}${latest.overall.delta})`;
+  const rows = latest ? [
+    `Score comparison: ${latest.comparableCount} of ${latest.projects.length} matched public projects`,
+    `All matches · ${latest.resolved} resolved · ${latest.regressed} regressed`,
+    `${latest.timeChanges} time-related checks · ${latest.newlyObserved.length} newly observed · ${latest.noLongerObserved.length} no longer observed`,
+    ...latest.projects.flatMap(project => project.checks
+      .filter(check => check.kind === "resolved" || check.kind === "regressed")
+      .map(check => `${check.kind === "resolved" ? "Resolved" : "Regressed"} · ${fitText(project.name, 30)} · ${criterionHighlights.get(check.criterionId) ?? check.criterionId}`)).slice(0, 2)
+  ] : ["Add a later snapshot to compare project checks."];
+  const title = report.username + " · Project history";
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" class="card card-${normalizeTheme(options.theme)}" role="img" width="${cardWidth}" height="${cardHeight}" viewBox="0 0 ${cardWidth} ${cardHeight}" aria-labelledby="title desc">
+  <title id="title">${escapeXml(title)}</title>
+  <desc id="desc">${escapeXml([scope, period, summary, ...rows].join(". "))}</desc>
+  ${renderDefs()}
+  <style>${renderStyles()}</style>
+  <rect width="${cardWidth}" height="${cardHeight}" class="bg"/>
+  <rect x="18" y="18" width="724" height="384" rx="14" class="panel"/>
+  <text x="36" y="58" class="subtitle">${escapeXml(scope + " · " + period)}</text>
+  <text x="36" y="94" class="name">${escapeXml(fitText(title, 54))}</text>
+  <text x="36" y="134" class="type">${escapeXml(summary)}</text>
+  ${rows.map((row, index) => `<text x="36" y="${173 + index * 39}" class="${index === 1 ? "name" : "subtitle"}">${escapeXml(fitText(row, 74))}</text>`).join("\n")}
+  <text x="36" y="${footerY}" class="footer">${escapeXml("Buildmarks " + brandVersion + " · Policy " + fitText(report.policy.id + " " + report.policy.version, 46))}</text>
+</svg>`;
 }

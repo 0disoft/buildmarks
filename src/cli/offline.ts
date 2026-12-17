@@ -1,3 +1,4 @@
+import { runHistory } from "./history.js";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { comparePolicies, parseSnapshot, renderPolicyComparisonHtml, renderStaticReportHtml,
@@ -11,6 +12,7 @@ import { privateLocalPublicCommitWarning } from "../shared/private-local-warning
 
 const usage = `evaluate <snapshot.json> [--policy file] [--at ISO] [--out directory]
 compare-policies <snapshot.json> [--before file] --after file [--at ISO] [--out directory]
+history <snapshot.json> (--previous file | --store directory) [--policy file] [--out directory]
 verify <snapshot.json> --report file`;
 
 async function readJson(path: string): Promise<unknown> {
@@ -24,10 +26,11 @@ async function readJson(path: string): Promise<unknown> {
 
 export async function runOffline(args: readonly string[]): Promise<string> {
   const [command, input, ...flags] = args;
-  if (!input || isMissingOptionValue(input) || !["evaluate", "compare-policies", "verify"].includes(command ?? "")) {
+  if (!input || isMissingOptionValue(input) || !["evaluate", "compare-policies", "verify", "history"].includes(command ?? "")) {
     throw new Error(usage);
   }
-  const allowed = command === "verify" ? ["--report"] :
+  const allowed = command === "history" ? ["--store", "--previous", "--policy", "--out"] :
+    command === "verify" ? ["--report"] :
     command === "evaluate" ? ["--policy", "--out", "--at"] : ["--before", "--after", "--out", "--at"];
   const options = new Map<string, string>();
   for (let i = 0; i < flags.length; i += 2) {
@@ -56,6 +59,7 @@ export async function runOffline(args: readonly string[]): Promise<string> {
     if (!value || typeof value !== "object") throw new Error("Invalid evaluation policy");
     return value as EvaluationPolicy;
   }
+  if (command === "history") return runHistory(input, snapshot, options, await policy("--policy"));
   const at = options.get("--at");
   const settings = at ? { now: parseInstant(at) } : {};
   let html: string;

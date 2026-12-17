@@ -1,0 +1,420 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Buildmarks project history v1",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "username",
+    "visibility",
+    "engineVersion",
+    "methodologyVersion",
+    "policy",
+    "policyHash",
+    "points",
+    "intervals"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "buildmarks-history/v1"
+    },
+    "username": {
+      "type": "string",
+      "minLength": 1
+    },
+    "visibility": {
+      "enum": [
+        "public-safe",
+        "private-local"
+      ]
+    },
+    "engineVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "methodologyVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "policy": {
+      "$ref": "buildmarks-policy-v1.schema.json"
+    },
+    "policyHash": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/point"
+      },
+      "minItems": 1
+    },
+    "intervals": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/interval"
+      }
+    }
+  },
+  "$defs": {
+    "point": {
+      "type": "object",
+      "required": [
+        "snapshotId",
+        "collectedAt",
+        "snapshotHash",
+        "score",
+        "status",
+        "selection",
+        "privateCount"
+      ],
+      "properties": {
+        "snapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "collectedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "snapshotHash": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "score": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "status": {
+          "enum": [
+            "confirmed",
+            "provisional",
+            "unavailable"
+          ]
+        },
+        "selection": {
+          "type": "object",
+          "required": [
+            "evaluatedCount",
+            "missedCount"
+          ],
+          "properties": {
+            "evaluatedCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "missedCount": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "privateCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "interval": {
+      "type": "object",
+      "required": [
+        "from",
+        "to",
+        "previousSnapshotId",
+        "currentSnapshotId",
+        "comparableCount",
+        "overall",
+        "dimensions",
+        "resolved",
+        "regressed",
+        "timeChanges",
+        "newlyObserved",
+        "noLongerObserved",
+        "projects"
+      ],
+      "properties": {
+        "from": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "previousSnapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "currentSnapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "comparableCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "overall": {
+          "$ref": "#/$defs/change"
+        },
+        "dimensions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "before",
+              "after",
+              "delta"
+            ],
+            "properties": {
+              "id": {
+                "enum": [
+                  "maintainability",
+                  "completeness",
+                  "usability",
+                  "shipping",
+                  "consistency",
+                  "stewardship"
+                ]
+              },
+              "before": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 100
+              },
+              "after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 100
+              },
+              "delta": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": -100,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        "resolved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "regressed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "timeChanges": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "newlyObserved": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/identity"
+          }
+        },
+        "noLongerObserved": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/identity"
+          }
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/project"
+          }
+        }
+      }
+    },
+    "change": {
+      "type": "object",
+      "required": [
+        "before",
+        "after",
+        "delta"
+      ],
+      "properties": {
+        "before": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "after": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "delta": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": -100,
+          "maximum": 100
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": [
+        "dimension",
+        "criterionId",
+        "before",
+        "after",
+        "kind"
+      ],
+      "properties": {
+        "dimension": {
+          "enum": [
+            "maintainability",
+            "completeness",
+            "usability",
+            "shipping",
+            "consistency",
+            "stewardship"
+          ]
+        },
+        "criterionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "before": {
+          "enum": [
+            "met",
+            "unmet",
+            "unavailable",
+            "not-applicable"
+          ]
+        },
+        "after": {
+          "enum": [
+            "met",
+            "unmet",
+            "unavailable",
+            "not-applicable"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "applicability",
+            "coverage",
+            "resolved",
+            "regressed",
+            "maintained"
+          ]
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "required": [
+        "id",
+        "owner",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "previousName",
+        "renamed",
+        "identity",
+        "beforeKind",
+        "afterKind",
+        "comparable",
+        "overall",
+        "timeEffect",
+        "checks",
+        "timeChecks"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "previousName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "renamed": {
+          "type": "boolean"
+        },
+        "identity": {
+          "enum": [
+            "github",
+            "local"
+          ]
+        },
+        "beforeKind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "afterKind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "comparable": {
+          "type": "boolean"
+        },
+        "overall": {
+          "$ref": "#/$defs/change"
+        },
+        "timeEffect": {
+          "$ref": "#/$defs/change"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          }
+        },
+        "timeChecks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          }
+        }
+      }
+    }
+  }
+}

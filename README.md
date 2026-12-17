@@ -52,7 +52,7 @@ Browse [all 30 personas and Balanced Builder](docs/personas.md), or read [the ca
 
 ## Status
 
-This checkout targets Buildmarks 1.2.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
+This checkout targets Buildmarks 1.3.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
 
 The intended license is 0BSD so the scoring rules, renderer, and self-host path can stay easy to reuse.
 
@@ -196,6 +196,15 @@ bun run compare-policies example-snapshot.json --after fixtures/example-policy.j
 ```
 
 The comparison uses one evaluation time and the same repositories for both policies. The before policy defaults to the built-in rules. See [offline replay](docs/offline-replay.md) for custom policies, timestamp overrides, hashes and verification limits.
+
+## Track project history
+
+```sh
+bun run history earlier.json --store out/history-store --out out/history
+bun run history later.json --store out/history-store --out out/history
+```
+
+Use dated snapshot files for the same account. The first run records a baseline. Subsequent runs produce a timeline, JSON and a README card. To compare two files without keeping an archive, use `bun run history later.json --previous earlier.json --out out/history`. See [project history](docs/history.md) for scope, storage and rollback.
 
 ## Inspect project checks
 

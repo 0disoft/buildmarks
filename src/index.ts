@@ -17,6 +17,9 @@ export type { RecordedReport, Reproduction } from "./evaluation/digest.js";
 export { replaySnapshot, verifyEvaluation, type VerificationResult } from "./evaluation/replay.js";
 export { comparePolicies, type ComparisonOptions, type PolicyComparison } from "./evaluation/comparison.js";
 export { renderPolicyComparisonHtml } from "./reporter/comparison.js";
+export { analyzeHistory, type HistoryReport } from "./evaluation/history.js";
+export { renderHistoryHtml } from "./reporter/history.js";
+export { renderHistoryCard } from "./renderer/svg.js";
 export { migrateLegacyInput } from "./migration/legacy-v0.js";
 
 export async function collectGitHubSnapshot({ username, privateLocal, ...options }:
