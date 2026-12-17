@@ -96,3 +96,20 @@ Private-local mode is owner-controlled and opt-in. Names are hidden by default, 
 The rule version and public types live in `src/shared/types.ts`. Checks and point values live in `src/scoring/methodology-v2.ts`. The code that scores one project area lives in `src/scoring/assessment.ts`; repository and profile totals live in `src/scoring/score-repo.ts` and `src/scoring/score-user.ts`.
 
 The static JSON and HTML output is implemented in `src/evaluation/report.ts` and `src/reporter/static-report.ts` and described by `schemas/buildmarks-report-v2.schema.json`. Example input lives in `fixtures/example-public-profile.json`.
+
+## Decision traces
+
+The optional `trace` on each repository evaluation stores one decision for each selected criterion. Match the report snapshot ID, repository ID and criterion ID together. Each decision links to the repository's observation map. The matching entry in `dimensions[dimension].criteria` carries points awarded and available. The existing evidence list remains positive-only.
+
+| Status | Interpretation |
+| --- | --- |
+| met | The recorded values satisfy the check. |
+| unmet | The values were checked and the condition was false. |
+| unavailable | Required values were missing, deferred or inconsistent. |
+| not-applicable | The project kind excludes the check. No observations were used. |
+
+The trace describes the inputs retained by Buildmarks. It cannot recover raw file paths, API responses or missing history. A source identifies GitHub, a local input or an imported legacy profile. The timestamp is the collection time when known. Private-local reports omit free-text reasons and still require private storage.
+
+Suggestions cover actionable failures for featured projects. Each new suggestion links to the repository and contributing criterion IDs. A missed date window alone does not recommend adding a file. Traces include all evaluated projects, even those omitted from the card.
+
+Use `evaluateSnapshot(snapshot, { includeTrace: false })` to omit trace data without changing scores or suggestions. Version 1.0 reports render without the new section. Re-evaluate the original snapshot to add traces. Keep the original report for rollback.

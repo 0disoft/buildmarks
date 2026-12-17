@@ -415,6 +415,8 @@ export interface UserSignalReportV2 extends UserSignalReport {
 }
 
 export interface SignalGap {
+  repositoryId?: string;
+  criterionIds?: string[];
   repository: string;
   dimension: SignalDimension;
   missing: string[];

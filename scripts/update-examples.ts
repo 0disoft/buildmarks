@@ -3,7 +3,6 @@ import { profileFromSnapshot } from "../src/snapshot/snapshot.js";
 import { resolve } from "node:path";
 import { mkdir } from "node:fs/promises";
 import {
-  analyzeSignalGaps,
   renderRepositorySignalCard,
   renderSignalGapsCard,
   renderUserSignalCard,
@@ -25,7 +24,7 @@ const now = parseFixtureDate(profile.generatedAt);
 const options = { now };
 const profileReport = scoreUserProfile(profile, options);
 const evaluation = evaluateSnapshot(snapshot, options);
-const gapsReport = analyzeSignalGaps(profile, options);
+const gapsReport = evaluation.gaps;
 const repository = profile.repositories.find((candidate) => candidate.name === "usable-toolkit");
 
 if (repository === undefined) {

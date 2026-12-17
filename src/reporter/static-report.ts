@@ -1,3 +1,6 @@
+import type { RepositoryEvaluation } from "../evaluation/report.js";
+import type { CodebaseShapeSignals } from "../shared/types.js";
+import type { CriterionDecision } from "../evaluation/trace.js";
 import { reportDisplayPolicy } from "../shared/report-policy.js";
 import {
   dimensionLabels,
@@ -56,7 +59,7 @@ export function createStaticReport(
   };
 }
 
-export function renderStaticReportHtml(report: BuildmarksStaticReport): string {
+export function renderStaticReportHtml(report: BuildmarksStaticReport, evaluations: readonly RepositoryEvaluation[] = []): string {
   const hasInsufficientEvidence = report.profile.evidenceStatus === "insufficient";
   const persona = resolveProfilePersona(report.profile);
   const scopeSummary = report.profile.signalVisibility?.privateRepositoriesIncluded === true
@@ -105,6 +108,11 @@ export function renderStaticReportHtml(report: BuildmarksStaticReport): string {
       --muted: #5b7083;
       --border: #d8e2ec;
       --accent: #0f8b6c;
+      --cell-padding: 0.6rem;
+      --rule: 1px solid var(--border);
+      --section-space: 1.5rem;
+      --control-radius: 0.4rem;
+      --control-text: 0.9rem;
     }
     @media (prefers-color-scheme: dark) {
       :root {
@@ -172,6 +180,26 @@ export function renderStaticReportHtml(report: BuildmarksStaticReport): string {
       background: var(--accent);
       border-radius: inherit;
     }
+    .checks { overflow-wrap: anywhere; }
+    .checks nav { display: flex; gap: var(--cell-padding); flex-wrap: wrap; }
+    .checks a {
+      color: var(--text); border: var(--rule); padding: var(--cell-padding);
+      border-radius: var(--control-radius); font-size: var(--control-text);
+    }
+    .checks a:hover, .checks a:focus-visible { border-color: var(--accent); }
+    .checks h3 { margin-top: var(--section-space); }
+    .checks table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .checks th, .checks td {
+      text-align: left; vertical-align: top; border-bottom: var(--rule); padding: var(--cell-padding);
+    }
+    .checks caption { text-align: left; margin-top: var(--section-space); font-weight: bold; }
+    .checks small { display: block; color: var(--muted); }
+    @media (max-width: 42rem) {
+      .checks thead { display: none; }
+      .checks table, .checks tbody, .checks tr, .checks td, .checks th { display: block; }
+      .checks td, .checks th { border: 0; }
+      .checks tr { border-bottom: var(--rule); }
+    }
     code {
       color: var(--accent);
     }
@@ -215,6 +243,7 @@ export function renderStaticReportHtml(report: BuildmarksStaticReport): string {
       <h2>Limitations</h2>
       <ul>${limitations}</ul>
     </section>
+    ${renderChecks(evaluations)}
   </main>
 </body>
 </html>`;
@@ -283,4 +312,62 @@ function escapeHtml(value: string): string {
 
 function stripControlCharacters(value: string): string {
   return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+}
+
+function describeObservation(value: boolean | string | CodebaseShapeSignals): string {
+  if (typeof value === "boolean") return value ? "Present" : "Absent";
+  if (typeof value === "string") return value;
+  return [
+    `${value.sourceFileCount} source files, ${value.testFileCount} tests (${(value.testToSourceRatio * 100).toFixed(1)}%)`,
+    `${value.exampleFileCount} examples, ${value.oversizedSourceFileCount} oversized files`,
+    `Median ${value.medianSourceFileBytes} bytes, 90th percentile ${value.p90SourceFileBytes} bytes`
+  ].join(" · ");
+}
+
+const decisionLabels: Record<CriterionDecision["status"], string> = {
+  met: "Met", unmet: "Unmet", unavailable: "Unknown", "not-applicable": "Not applicable"
+};
+
+function renderChecks(evaluations: readonly RepositoryEvaluation[]): string {
+  const links: string[] = [];
+  const projects: string[] = [];
+  for (const [index, repo] of evaluations.entries()) {
+    const trace = repo.trace;
+    if (!trace) continue;
+    const title = escapeHtml(repo.owner + "/" + repo.name);
+    const anchor = "checks-" + index;
+    links.push(`<a href="#${anchor}">${title}</a>`);
+    const decisions = new Map(trace.decisions.map(item => [item.criterionId, item]));
+    const tables: string[] = [];
+    for (const dimension of signalDimensions) {
+      const assessment = repo.dimensions[dimension]!;
+      if (!assessment.criteria.length) continue;
+      const rows = assessment.criteria.map(criterion => {
+        const decision = decisions.get(criterion.criterionId);
+        if (!decision) return "";
+        const inputs = decision.observationKeys.map(key => {
+          const item = trace.observations[key];
+          if (!item) return escapeHtml(key) + " unavailable";
+          const description = item.state === "observed"
+            ? describeObservation(item.value) + " · " + item.sourceId + " · " + (item.observedAt ?? "time unknown")
+            : item.state + " · " + item.reason;
+          return `<div><strong>${escapeHtml(key)}</strong> ${escapeHtml(description)}</div>`;
+        }).join("");
+        const points = criterion.pointsAvailable > 0
+          ? `${criterion.pointsAwarded}/${criterion.pointsAvailable} points` : "Not scored";
+        return `<tr><th scope="row">${escapeHtml(decision.condition)}<small>${escapeHtml(criterion.criterionId)}</small></th>
+          <td><strong>${decisionLabels[decision.status]}</strong> · ${escapeHtml(points)}<small>${escapeHtml(decision.reason)}</small></td>
+          <td>${inputs || "No inputs used"}</td></tr>`;
+      }).join("");
+      const score = assessment.score === null ? "Not scored" : assessment.score + "/100";
+      const cap = assessment.presenceOnlyCapApplied ? " · Limited by the presence-only scoring cap" : "";
+      tables.push(`<table><caption>${dimensionLabels[dimension]} · ${escapeHtml(score + cap)}</caption>
+        <thead><tr><th>Condition</th><th>Result</th><th>Observations</th></tr></thead><tbody>${rows}</tbody></table>`);
+    }
+    projects.push(`<article id="${anchor}"><h3>${title} · ${escapeHtml(repo.repositoryKind.kind)}</h3>${tables.join("")}
+      <a href="#checks">Back to projects</a></article>`);
+  }
+  if (!projects.length) return "";
+  return `<section class="checks" id="checks"><h2>Project checks</h2>
+    <nav aria-label="Reviewed projects">${links.join("")}</nav>${projects.join("")}</section>`;
 }

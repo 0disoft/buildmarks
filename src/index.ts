@@ -12,6 +12,7 @@ export { parseSnapshot, importLegacyProfile, type Observation, type ObservationS
 export { defaultPolicy, type EvaluationPolicy } from "./evaluation/policy.js";
 export { evaluateSnapshot, renderUserSignalCard, renderStaticReportHtml, type EvaluationOptions,
   type EvidenceRecord, type EvaluationReport, type ProfileEvaluation, type RepositoryEvaluation } from "./evaluation/report.js";
+export type { CriterionDecision, EvaluationTrace } from "./evaluation/trace.js";
 export { migrateLegacyInput } from "./migration/legacy-v0.js";
 
 export async function collectGitHubSnapshot({ username, privateLocal, ...options }:

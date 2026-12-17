@@ -235,6 +235,9 @@
                 }
               }
             }
+          },
+          "trace": {
+            "$ref": "#/$defs/trace"
           }
         }
       }
@@ -264,7 +267,21 @@
         "gaps": {
           "type": "array",
           "items": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+              "repositoryId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "criterionIds": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
           }
         }
       }
@@ -395,6 +412,124 @@
           }
         }
       ]
+    },
+    "trace": {
+      "type": "object",
+      "required": [
+        "observations",
+        "decisions"
+      ],
+      "properties": {
+        "observations": {
+          "type": "object",
+          "properties": {
+            "readme": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/flag"
+            },
+            "license": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/flag"
+            },
+            "usageGuide": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/flag"
+            },
+            "ci": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/flag"
+            },
+            "tests": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/flag"
+            },
+            "changelog": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/flag"
+            },
+            "contributing": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/flag"
+            },
+            "codeOfConduct": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/flag"
+            },
+            "securityPolicy": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/flag"
+            },
+            "releases": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/flag"
+            },
+            "demoOrDocs": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/flag"
+            },
+            "packageArtifact": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/flag"
+            },
+            "codebaseShape": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/shape"
+            },
+            "createdAt": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/date"
+            },
+            "pushedAt": {
+              "$ref": "buildmarks-snapshot-v1.schema.json#/$defs/date"
+            }
+          },
+          "additionalProperties": false
+        },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "criterionId",
+              "status",
+              "condition",
+              "observationKeys",
+              "reason"
+            ],
+            "properties": {
+              "criterionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "enum": [
+                  "met",
+                  "unmet",
+                  "unavailable",
+                  "not-applicable"
+                ]
+              },
+              "condition": {
+                "type": "string",
+                "minLength": 1
+              },
+              "observationKeys": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "readme",
+                    "license",
+                    "usageGuide",
+                    "ci",
+                    "tests",
+                    "changelog",
+                    "contributing",
+                    "codeOfConduct",
+                    "securityPolicy",
+                    "releases",
+                    "demoOrDocs",
+                    "packageArtifact",
+                    "codebaseShape",
+                    "createdAt",
+                    "pushedAt"
+                  ]
+                }
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

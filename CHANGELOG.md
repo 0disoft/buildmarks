@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.1.0 - 2026-12-18
+
+- Add optional per-project decision traces to report v2 and a complete HTML review for all evaluated projects.
+- Link suggestions to failed criteria under the selected policy. Skip unavailable and excluded checks.
+- Preserve positive card highlights and scoring rules 3.0.0. Use `includeTrace: false` for compact library output.
+
 ## v1.0.0 - 2026-12-18
 
 - Replace the root scoring API with validated snapshots, versioned policies and report v2.

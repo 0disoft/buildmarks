@@ -85,7 +85,7 @@ function repositoryKey(repository: RepositoryIdentity): string {
   return `${owner}/${repository.name}`.toLowerCase();
 }
 
-function buildGapLimitations(includesPrivateSignals: boolean): string[] {
+export function buildGapLimitations(includesPrivateSignals: boolean): string[] {
   return [
     includesPrivateSignals
       ? "These suggestions include owner-supplied private repositories that cannot be checked independently on public GitHub."

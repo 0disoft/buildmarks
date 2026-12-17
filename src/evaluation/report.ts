@@ -1,5 +1,5 @@
 import { evaluateProfile } from "../scoring/score-user.js";
-import { analyzeSignalGapsWithSelection } from "../scoring/gaps.js";
+import { evaluatedGaps, traceEvaluation, type EvaluationTrace } from "./trace.js";
 import { renderStaticReportHtml as renderHtml } from "../reporter/static-report.js";
 import { renderUserSignalCard as renderCard, type RenderCardOptions } from "../renderer/svg.js";
 import { profileFromSnapshot, type ObservationSnapshot } from "../snapshot/snapshot.js";
@@ -13,6 +13,7 @@ export interface RepositoryEvaluation extends Omit<RepoSignalV2, "overall" | "di
   id: string;
   dimensions: Record<string, DimensionAssessment>;
   evidence: EvidenceRecord[];
+  trace?: EvaluationTrace;
 }
 export interface ProfileEvaluation extends Omit<UserSignalReportV2,
   "overall" | "dimensions" | "dimensionAssessments" | "topRepos" | "signalType" | "evidenceLedger" | "evidence" | "confidence" | "coverage"> {
@@ -34,6 +35,7 @@ export interface EvaluationReport {
 
 export interface EvaluationOptions {
   policy?: EvaluationPolicy;
+  includeTrace?: boolean;
   maxRepositories?: number;
   now?: Date;
 }
@@ -46,11 +48,13 @@ export function evaluateSnapshot(snapshot: ObservationSnapshot, options: Evaluat
     ...(options.now ? { now: options.now } : {}),
     ...(options.maxRepositories === undefined ? {} : { maxRepositories: options.maxRepositories })
   });
-  const ids = new Map(input.repositories.map((repo, index) => [repo, snapshot.repositories[index]!.id]));
+  const snapshots = new Map(input.repositories.map((repo, index) => [repo, snapshot.repositories[index]!]));
   const highlights = new Set(profile.evidence);
   const highlightIds: string[] = [];
+  const selected = new Set(displayed.map(item => item.input));
   const evaluations = evaluated.map(({ input: repository, scored }): RepositoryEvaluation => {
-    const id = ids.get(repository)!;
+    const source = snapshots.get(repository)!;
+    const id = source.id;
     const { dimensions, overall, evidenceLedger, evidence, weight, ...result } = scored;
     const evidenceByCriterion = new Map<string, string>();
     const records = evidenceLedger.map(item => {
@@ -68,13 +72,23 @@ export function evaluateSnapshot(snapshot: ObservationSnapshot, options: Evaluat
       }
       assessments[dimension] = assessment;
     }
-    return { ...result, id, dimensions: assessments, evidence: records };
+    const evaluation: RepositoryEvaluation = { ...result, id, dimensions: assessments, evidence: records };
+    if (options.includeTrace !== false || selected.has(repository)) {
+      evaluation.trace = traceEvaluation(evaluation, source, repository);
+    }
+    return evaluation;
   });
+  const byId = new Map(evaluations.map(item => [item.id, item]));
+  const featuredRepositoryIds = displayed.map(item => snapshots.get(item.input)!.id);
+  const gaps = evaluatedGaps(profile, featuredRepositoryIds.map(id => byId.get(id)!));
+  if (options.includeTrace === false) {
+    for (const evaluation of evaluations) delete evaluation.trace;
+  }
   const { overall, topRepos, dimensions, dimensionAssessments, signalType, evidenceLedger,
     confidence, coverage, evidence, persona, ...summary } = profile;
   const unavailable = summary.resultStatus === "unavailable" || summary.assessment.score === null;
   if (policy.id !== defaultPolicy.id) {
-    summary.limitations.push(`Custom evaluation policy ${policy.id} ${policy.version}. Suggestions use the standard checks.`);
+    summary.limitations.push(`Custom evaluation policy ${policy.id} ${policy.version}.`);
   }
   if (unavailable) {
     summary.assessment = { ...summary.assessment, score: null, confidence: null, applicability: "unavailable" };
@@ -87,8 +101,8 @@ export function evaluateSnapshot(snapshot: ObservationSnapshot, options: Evaluat
     profile: { ...summary, dimensions: dimensionAssessments, highlightIds,
       signalType: unavailable ? null : signalType, ...(!unavailable && persona ? { persona } : {}) },
     evaluations,
-    views: { featuredRepositoryIds: displayed.map(item => ids.get(item.input)!) },
-    gaps: analyzeSignalGapsWithSelection(input, { now: new Date(profile.generatedAt), maxRepositories: profile.selection.displayLimit }, topRepos)
+    views: { featuredRepositoryIds },
+    gaps
   };
 }
 
@@ -122,5 +136,5 @@ export function renderUserSignalCard(report: EvaluationReport, options?: RenderC
 
 export function renderStaticReportHtml(report: EvaluationReport) {
   const profile = presentation(report);
-  return renderHtml({ version: 1, profile, repositories: profile.topRepos, gaps: report.gaps });
+  return renderHtml({ version: 1, profile, repositories: profile.topRepos, gaps: report.gaps }, report.evaluations);
 }

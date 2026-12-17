@@ -26,7 +26,7 @@ const report = evaluateSnapshot(snapshot, { maxRepositories: 3 });
 const svg = renderUserSignalCard(report);
 ```
 
-Save the snapshot separately if you need the observations. The Action writes rendered artifacts only. The optional collector policy controls GitHub request limits. The evaluation policy selects criteria and positive weights for the six supported dimensions. Give modified policies a unique ID and version. Unknown checks and unsupported dimensions are rejected. Custom policies do not change the built-in suggestions.
+Save the snapshot separately if you need the observations. The Action writes rendered artifacts only. The optional collector policy controls GitHub request limits. The evaluation policy selects criteria and positive weights for the six supported dimensions. Give modified policies a unique ID and version. Unknown checks and unsupported dimensions are rejected. Starting in 1.1, suggestions follow the selected criteria and only include observed, actionable failures.
 
 | Previous API or field | Version 1 |
 | --- | --- |
@@ -41,7 +41,7 @@ Save the snapshot separately if you need the observations. The Action writes ren
 
 A score of zero is measured. A null score is unavailable or inapplicable. Inspect applicability and coverage before displaying it. An unavailable profile has a null signal type. Resolve evidence IDs inside the matching snapshot. IDs are opaque. GitHub public repositories retain their numeric ID across renames. Imported local profiles use owner and name, so renames need manual reconciliation. Private IDs are random per snapshot and must never be used to join private histories. Keep private-local snapshots, reports and cards outside public repositories.
 
-Use the JSON Schema 2020-12 files in `schemas/`. Load the policy schema alongside the report schema to resolve its relative reference. Report v2 describes successful output. A failed initial GitHub refresh can produce a separate error document with `ok: false`. A failed refresh preserves existing artifacts.
+Use the JSON Schema 2020-12 files in `schemas/`. Load the policy and snapshot schemas alongside the report schema to resolve relative references. Report v2 describes successful output. A failed initial GitHub refresh can produce a separate error document with `ok: false`. A failed refresh preserves existing artifacts.
 
 ## Roll back
 
