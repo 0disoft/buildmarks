@@ -10,7 +10,7 @@ import { parseCommonGitHubCliOptions, parsePositiveDecimalIntegerOption } from "
 import { parseCardLayoutOptions } from "../src/cli/card-options";
 import { renderRepoCardFile } from "../src/cli/render-repo-card";
 import { writeTextFileAtomically, writeTextFilesAsSet } from "../src/cli/write-output";
-import { defaultGitHubCollectorPolicy, privateLocalSignalVisibility, type GitHubCollectorFetch, type ProfileInput } from "../src";
+import { defaultGitHubCollectorPolicy, privateLocalSignalVisibility, type GitHubCollectorFetch, type ProfileInput } from "../src/legacy";
 
 const tempDirectories: string[] = [];
 
@@ -809,6 +809,7 @@ function githubRepositoryResponse(name: string) {
     private: false,
     fork: false,
     archived: false,
+    id: Bun.hash.crc32(name),
     stargazers_count: 42,
     forks_count: 7,
     created_at: "2025-01-01T00:00:00Z",

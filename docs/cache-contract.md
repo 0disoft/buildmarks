@@ -20,7 +20,7 @@ Repository details cache:
 
 - key shape: `repo-file-signals:v1:{owner}/{repo}:{defaultBranch}:{policyHash}`
 - default TTL: 24 hours
-- value: public project files and release or tag presence
+- value: public project files and separate release and tag observations
 
 The `policyHash` must represent scan limits and public-only collection settings that affect the result. It must not include secrets or token values.
 

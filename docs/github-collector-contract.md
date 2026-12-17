@@ -12,7 +12,7 @@ The collector may use these public traces:
 - public repository stars and forks
 - public `createdAt` and `pushedAt` timestamps
 - public `pushedAt` filtering for the configured recent-activity window
-- public release or tag presence
+- public separate release and tag observations
 - public files such as README, LICENSE, CI workflows, tests, changelog, contribution guide, code of conduct, security policy, demo/docs links, and package artifacts
 - public Git tree metadata for coarse codebase-shape aggregates such as source file count, test file count, example file count, and source file size buckets
 - public issue responses, pull request reviews, and outside contributors once their scoring and request-budget rules are implemented
@@ -56,12 +56,12 @@ The normalized contract is represented by these API types:
 
 This contract is now produced by the local `collectPublicGitHubProfile()` REST adapter.
 
-The live adapter collects public repository metadata, community-profile files, selected Git tree paths, coarse codebase-shape summaries, and release or tag presence. It does not collect private data, source contents, raw commit counts, streaks, followers, language percentages, employer data, or anything about hiring suitability.
+The live adapter collects public repository metadata, community-profile files, selected Git tree paths, coarse codebase-shape summaries, and separate release and tag observations. It does not collect private data, source contents, raw commit counts, streaks, followers, language percentages, employer data, or anything about hiring suitability.
 
 The separate private-local collector keeps the same no-file-contents boundary. It can use private repository tree metadata to find familiar project surfaces and coarse codebase shape, but it does not read private README text, so usage-guide detection remains conservative.
 
 Activity aggregate fields are currently set to zero, and live profiles set `activityAggregatesDeferred` so reports explain that those fields were not collected. Public issue replies, pull request reviews, and outside-contributor activity remain deferred until the request cost and interpretation rules are defined.
 
-The collector marks details it could not obtain instead of turning them into failures. Checks that do not fit a project kind are left out. These rules are part of scoring version `2.0.1`.
+The collector marks details it could not obtain instead of turning them into failures. Checks that do not fit a project kind are left out. These rules are part of scoring version `3.0.0`.
 
 Operational rules are defined in [GitHub Collector Operations](github-collector-operations.md).

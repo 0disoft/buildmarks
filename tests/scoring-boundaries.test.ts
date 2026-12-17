@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import fixture from "../fixtures/example-public-profile.json";
 import { aggregateScoreAssessments } from "../src/scoring/assessment";
-import { analyzeSignalGaps, scoreRepository, scoreUserProfile, type ProfileInput, type ScoreAssessment } from "../src";
+import { analyzeSignalGaps, scoreRepository, scoreUserProfile, type ProfileInput, type ScoreAssessment } from "../src/legacy";
 import { parseProfileInput } from "../src/cli/profile-input";
 
 const now = new Date("2026-05-28T00:00:00Z");

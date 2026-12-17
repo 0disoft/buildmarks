@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { collectPublicGitHubProfile, createGitHubRequestLimiter, normalizePublicGitHubProfile, scoreUserProfile } from "../src";
+import { collectPublicGitHubProfile, createGitHubRequestLimiter, normalizePublicGitHubProfile, scoreUserProfile } from "../src/legacy";
 import { readBoundedText } from "../src/collector/response-body";
 import { fetchWithTimeout } from "../src/collector/request-timeout";
 
@@ -19,7 +19,7 @@ describe("GitHub payload limits", () => {
       const now = new Date("2026-05-28T00:00:00Z");
       const collected = await collectPublicGitHubProfile("probe", { now, fetcher: async url => {
         const path = new URL(url).pathname;
-        if (path.includes("/users/")) return json([{ owner: { login: "probe" }, name: "one", private: false, fork: false, archived: false, stargazers_count: 0, forks_count: 0, pushed_at: now.toISOString(), default_branch: "main" }]);
+        if (path.includes("/users/")) return json([{ owner: { login: "probe" }, name: "one", private: false, fork: false, archived: false, id: 101, stargazers_count: 0, forks_count: 0, pushed_at: now.toISOString(), default_branch: "main" }]);
         if (path.includes("/git/trees/")) return response();
         if (path.endsWith("/community/profile")) return json({ files: {} });
         if (path.endsWith("/readme")) return new Response("Usage");
@@ -94,7 +94,7 @@ describe("GitHub payload limits", () => {
         now, maxTreeEntries: 2,
         fetcher: async url => {
           const path = new URL(url).pathname;
-          if (path.includes("/users/")) return json([{ owner: { login: "probe" }, name: "one", private: false, fork: false, archived: false, stargazers_count: 0, forks_count: 0, created_at: now.toISOString(), pushed_at: now.toISOString(), default_branch: "main" }]);
+          if (path.includes("/users/")) return json([{ owner: { login: "probe" }, name: "one", private: false, fork: false, archived: false, id: 101, stargazers_count: 0, forks_count: 0, created_at: now.toISOString(), pushed_at: now.toISOString(), default_branch: "main" }]);
           if (path.includes("/git/trees/")) return json({ tree: Array.from({ length: entries }, (_, index) => ({ path: `src/file${index}.ts`, type: "blob", size: 10 })), truncated: false });
           if (path.endsWith("/community/profile")) return json({ files: {} });
           if (path.endsWith("/readme")) return new Response("Usage example");

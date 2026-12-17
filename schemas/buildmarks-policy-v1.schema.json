@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Buildmarks policy v1",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "version",
+    "dimensions",
+    "criteria"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "buildmarks-policy/v1"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9.-]*$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "dimensions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "weight"
+        ],
+        "properties": {
+          "id": {
+            "enum": [
+              "maintainability",
+              "completeness",
+              "usability",
+              "shipping",
+              "consistency",
+              "stewardship"
+            ]
+          },
+          "weight": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "minItems": 6,
+      "maxItems": 6,
+      "allOf": [
+        {
+          "contains": {
+            "properties": {
+              "id": {
+                "const": "maintainability"
+              }
+            }
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "id": {
+                "const": "completeness"
+              }
+            }
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "id": {
+                "const": "usability"
+              }
+            }
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "id": {
+                "const": "shipping"
+              }
+            }
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "id": {
+                "const": "consistency"
+              }
+            }
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "id": {
+                "const": "stewardship"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    }
+  },
+  "$defs": {}
+}

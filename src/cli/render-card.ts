@@ -7,15 +7,15 @@ import { parseCardLayoutOptions } from "./card-options";
 import { assertInputNotReplaced, runLocalRenderCli } from "./input-output";
 import { isMainModule } from "./main";
 import { appendWriteFailure, resolveRequiredPath, tryWriteTextFile, writeTextFileAtomically } from "./write-output";
-import { parseProfileInput } from "./profile-input";
+import { readAnalysisInput } from "../snapshot/snapshot.js";
 import type { LocalRenderOptions } from "./local-render-options";
 export { parseProfileInput } from "./profile-input";
 import {
   renderFallbackCard,
   renderUserSignalCard,
-  scoreUserProfile,
+  evaluateSnapshot,
   type RenderCardOptions
-} from "../index";
+} from "../index.js";
 
 export interface RenderCardFileOptions extends LocalRenderOptions {}
 
@@ -44,8 +44,8 @@ export async function renderCardFile(
   try {
     const rawInput = await readProfileSource(resolvedInputPath, options);
     throwIfCancelled(options.signal);
-    const profile = parseProfileInput(JSON.parse(rawInput));
-    const report = scoreUserProfile(profile, options);
+    const snapshot = readAnalysisInput(JSON.parse(rawInput));
+    const report = evaluateSnapshot(snapshot, options);
     const svg = renderUserSignalCard(report, options);
 
     await writeTextFileAtomically(resolvedOutputPath, svg, options);

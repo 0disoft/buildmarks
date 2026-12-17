@@ -11,7 +11,7 @@ import {
   scoreUserProfile,
   type CollectPublicGitHubProfileOptions,
   type GitHubCollectorFetch
-} from "../src";
+} from "../src/legacy";
 import { buildGitHubCollectorPolicyFromCli, githubCliDefaultLimits } from "../src/cli/options";
 
 const now = new Date("2026-05-28T00:00:00Z");

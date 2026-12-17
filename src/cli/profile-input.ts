@@ -11,7 +11,7 @@ import {
   type RepositoryKindSource,
   type RepositoryObservationKey,
   type RepositoryInput
-} from "../index";
+} from "../shared/types.js";
 
 export function parseProfileInput(value: unknown): ProfileInput {
   if (typeof value !== "object" || value === null) {

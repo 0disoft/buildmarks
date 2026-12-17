@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import fixture from "../fixtures/example-public-profile.json";
-import { createStaticReport, renderUserSignalCard, scoreRepository, scoreUserProfile } from "../src";
+import { createStaticReport, renderUserSignalCard, scoreRepository, scoreUserProfile } from "../src/legacy";
 import { parseProfileInput } from "../src/cli/profile-input";
 import { resolveEvaluationTime } from "../src/shared/evaluation-time";
 

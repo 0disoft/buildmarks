@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { collectPublicGitHubProfile } from "../src";
+import { collectPublicGitHubProfile } from "../src/legacy";
 import { redactErrorCause } from "../src/collector/github-errors";
 import { readWithRetry } from "../src/collector/read-retry";
 import { fetchWithTimeout } from "../src/collector/request-timeout";

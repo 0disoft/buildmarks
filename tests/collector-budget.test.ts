@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { collectPublicGitHubProfile, collectOwnerSuppliedGitHubProfile, defaultGitHubCollectorPolicy,
-  normalizePublicGitHubProfile, createStaticReport, renderStaticReportHtml } from "../src";
+  normalizePublicGitHubProfile, createStaticReport, renderStaticReportHtml } from "../src/legacy";
 import { parseProfileInput } from "../src/cli/profile-input";
 
 const now = new Date("2026-10-23T00:00:00Z");

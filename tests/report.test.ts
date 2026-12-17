@@ -8,11 +8,11 @@ import {
   defaultGitHubCollectorPolicy,
   renderStaticReportHtml,
   scoringMethodologyVersion
-} from "../src";
+} from "../src/legacy";
 import { renderGitHubArtifacts } from "../src/cli/render-github-artifacts";
 import { renderGitHubReportFiles } from "../src/cli/render-github-report";
 import { renderReportFiles } from "../src/cli/render-report";
-import type { GitHubCollectorFetch, ProfileInput } from "../src";
+import type { GitHubCollectorFetch, ProfileInput } from "../src/legacy";
 
 const tempDirectories: string[] = [];
 
@@ -160,8 +160,8 @@ describe("static report", () => {
 
     expect(result.ok).toBe(true);
     expect(html).toContain("Buildmarks static report");
-    expect(json.version).toBe(1);
-    expect(json.schemaVersion).toBe("buildmarks-report/v1");
+    expect(json.version).toBe(2);
+    expect(json.schemaVersion).toBe("buildmarks-report/v2");
     expect(json.methodologyVersion).toBe(scoringMethodologyVersion);
   });
 
@@ -227,7 +227,7 @@ describe("static report", () => {
     expect(html).toContain("rgba(15, 139, 108, 0.18)");
     expect(html).toContain("color-mix(in srgb, var(--accent), transparent 82%)");
     expect(html).toContain("Issue replies, pull request reviews, and outside contributors are not folded into this version&#39;s score");
-    expect(json.version).toBe(1);
+    expect(json.version).toBe(2);
     expect(json.profile.username).toBe("example-builder");
   });
 
@@ -241,7 +241,7 @@ describe("static report", () => {
     const html = await readFile(result.htmlPath, "utf8");
     const json = JSON.parse(await readFile(result.jsonPath, "utf8")) as {
       profile: { signalVisibility?: { privateRepositoriesIncluded: boolean } };
-      repositories: Array<{ name: string }>;
+      evaluations: Array<{ id: string; name: string }>;
     };
 
     expect(result.ok).toBe(true);
@@ -249,7 +249,7 @@ describe("static report", () => {
     expect(html).toContain("Private details cannot be checked independently");
     expect(json.profile.signalVisibility?.privateRepositoriesIncluded).toBe(true);
     expect(JSON.stringify(json.profile)).toContain("Do not commit generated SVG, HTML, or JSON files");
-    expect(json.repositories[0]?.name).toBe("Private repository 1");
+    expect(json.evaluations[0]?.name).toBe("Private repository 1");
     expect(JSON.stringify(json)).not.toContain("private-toolkit");
   });
 
@@ -309,17 +309,17 @@ describe("static report", () => {
       }
     });
     const json = JSON.parse(await readFile(result.jsonPath, "utf8")) as {
-      profile: { topRepos: Array<{ name: string }> };
-      repositories: Array<{ name: string }>;
+      views: { featuredRepositoryIds: string[] };
+      evaluations: Array<{ id: string; name: string }>;
       gaps: { gaps: Array<{ repository: string }> };
     };
 
     expect(result.ok).toBe(true);
-    expect(json.profile.topRepos).toHaveLength(1);
-    expect(json.repositories).toHaveLength(1);
-    const selectedRepository = json.profile.topRepos[0]?.name;
+    expect(json.views.featuredRepositoryIds).toHaveLength(1);
+    expect(json.evaluations).toHaveLength(2);
+    const selectedRepository = json.evaluations.find(repo => repo.id === json.views.featuredRepositoryIds[0])?.name;
     expect(selectedRepository).toBeDefined();
-    expect(selectedRepository).toBe(json.repositories[0]?.name);
+
     expect(json.gaps.gaps.every((gap) => gap.repository === selectedRepository)).toBe(true);
   });
 
@@ -353,7 +353,7 @@ describe("static report", () => {
     expect(svg).not.toContain("<a href=");
     expect(svg).not.toContain("View report");
     expect(html).toContain("Buildmarks static report");
-    expect(json.version).toBe(1);
+    expect(json.version).toBe(2);
     expect(json.profile.username).toBe("example-builder");
   });
 
@@ -534,6 +534,31 @@ function makeIncompleteGitHubFetch(): GitHubCollectorFetch {
   };
 }
 
+test("public GitHub snapshots retain stable IDs, separate tags and reject missing identities", async () => {
+  const { collectGitHubSnapshot, evaluateSnapshot } = await import("../src/index");
+  const record = githubRepositoryResponse("tool");
+  const collect = async (name: string, id: number) => {
+    const fetch = makeGitHubFetch([{ ...record, name, id }]);
+    return collectGitHubSnapshot({
+      username: "example-builder", now: new Date("2026-05-28T00:00:00Z"),
+      fetcher: async (url, init) => {
+        if (new URL(url).pathname.endsWith("/tags")) return jsonResponse([{ name: "v1" }]);
+        if (new URL(url).pathname.endsWith("/releases")) return jsonResponse([]);
+        return fetch(url, init);
+      }
+    });
+  };
+  const snapshot = await collect("tool", 21);
+  const repo = snapshot.repositories[0]!;
+  expect(repo.id).toBe("github:21");
+  expect((await collect("renamed", 21)).repositories[0]!.id).toBe(repo.id);
+  expect(repo.observations.releases).toMatchObject({ state: "observed", value: false });
+  expect(repo.observations.tags).toMatchObject({ state: "observed", value: true });
+  const shipping = evaluateSnapshot(snapshot).evaluations[0]!.dimensions.shipping!;
+  expect(shipping.criteria.find(item => item.criterionId === "shipping.release")?.observed).toBe(false);
+  await expect(collect("tool", 0)).rejects.toThrow("Missing public GitHub repository ID");
+});
+
 function makeGitHubFetch(repositories = [githubRepositoryResponse("usable-toolkit")]): GitHubCollectorFetch {
   return async (url) => {
     const parsed = new URL(url);
@@ -593,6 +618,7 @@ function githubRepositoryResponse(name: string, options: { private?: boolean } =
     private: options.private ?? false,
     fork: false,
     archived: false,
+    id: Bun.hash.crc32(name),
     stargazers_count: 42,
     forks_count: 7,
     created_at: "2025-01-01T00:00:00Z",

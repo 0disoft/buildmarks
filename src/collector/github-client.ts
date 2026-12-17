@@ -317,7 +317,7 @@ class GitHubRestClient {
     const isPrivate = repository.private;
     const scope = new RepositoryRequestScope(this.batchAbortController.signal);
     try {
-      const [community, readmeText, hasReleasesOrTags, treeEntries] = await scope.settle([
+      const [community, readmeText, releaseSignals, treeEntries] = await scope.settle([
         scope.track(withRepositoryCollectionOperation(
           "community_profile",
           this.fetchJson<GitHubCommunityProfileResponse>(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/community/profile`, {
@@ -333,11 +333,11 @@ class GitHubRestClient {
                 allowMissing: true, signal: scope.signal
               })
             )),
-        this.hasReleasesOrTags(owner, name, scope),
+        this.releaseSignals(owner, name, scope),
         scope.track(withRepositoryCollectionOperation("tree", this.fetchRepositoryTree(owner, name, repository.default_branch, scope.signal)))
       ] as const);
       const fileSignals = this.collectFileSignals(treeEntries.entries, repository, treeEntries.truncated);
-      return buildCollectedRepository(repository, treeEntries, fileSignals, community, readmeText, hasReleasesOrTags);
+      return buildCollectedRepository(repository, treeEntries, fileSignals, community, readmeText, releaseSignals);
     } finally { scope.dispose(); }
   }
 
@@ -406,7 +406,7 @@ class GitHubRestClient {
     };
   }
 
-  async hasReleasesOrTags(owner: string, repo: string, scope: RepositoryRequestScope): Promise<boolean> {
+  async releaseSignals(owner: string, repo: string, scope: RepositoryRequestScope) {
     const [releases, tags] = await scope.settle([
       scope.track(withRepositoryCollectionOperation(
         "releases",
@@ -422,7 +422,10 @@ class GitHubRestClient {
       ))
     ] as const);
 
-    return responseArrayHasItems(releases, "releases") || responseArrayHasItems(tags, "tags");
+    return {
+      releases: releases === null ? null : responseArrayHasItems(releases, "releases"),
+      tags: tags === null ? null : responseArrayHasItems(tags, "tags")
+    };
   }
 
   async fetchJson<T>(path: string, options: { allowMissing?: boolean; signal?: AbortSignal } = {}): Promise<T | null> {
@@ -546,7 +549,7 @@ async function consumeRequestAttempt<T>(
 function buildCollectedRepository(
   repository: GitHubRepositoryResponse, treeEntries: GitHubTreeSummary,
   fileSignals: CollectedRepositoryFileSignals, community: GitHubCommunityProfileResponse | null,
-  readmeText: string | null, hasReleasesOrTags: boolean
+  readmeText: string | null, releaseSignals: { releases: boolean | null; tags: boolean | null }
 ): CollectedGitHubRepository {
   const isPrivate = repository.private;
   const repositoryKind = detectRepositoryKindFromPaths(
@@ -572,7 +575,9 @@ function buildCollectedRepository(
     forks: isPrivate ? 0 : repository.forks_count,
     createdAt: repository.created_at,
     pushedAt: repository.pushed_at,
-    hasReleasesOrTags,
+    ...(!isPrivate && repository.githubId ? { githubId: repository.githubId } : {}),
+    ...releaseSignals,
+    hasReleasesOrTags: releaseSignals.releases === true || releaseSignals.tags === true,
     files: mergeCommunitySignals(fileSignals, community, readmeText),
     activity: emptyActivitySignals(),
     visibility: isPrivate ? "private" : "public",
@@ -890,6 +895,8 @@ function asRepositoryResponse(value: unknown): GitHubRepositoryResponse {
   const ownerLogin = ((owner as Record<string, unknown>).login as string).trim();
 
   const repository: GitHubRepositoryResponse = {
+    ...(typeof record.id === "number" && Number.isSafeInteger(record.id) && record.id > 0
+      ? { githubId: String(record.id) } : {}),
     owner: { login: ownerLogin },
     name: requireString(record, "name"),
     html_url: optionalNullableString(record, "html_url"),
@@ -1040,6 +1047,7 @@ function wasPushedWithinWindow(value: string | null, days: number, now: Date): b
 }
 
 interface GitHubRepositoryResponse {
+  githubId?: string;
   owner: { login: string };
   name: string;
   html_url: string | null;

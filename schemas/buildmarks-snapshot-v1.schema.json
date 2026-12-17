@@ -1,0 +1,424 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Buildmarks snapshot v1",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "snapshotId",
+    "username",
+    "collectedAt",
+    "repositories"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "buildmarks-snapshot/v1"
+    },
+    "snapshotId": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9_-]{1,128}$"
+    },
+    "username": {
+      "type": "string",
+      "minLength": 1
+    },
+    "collectedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "repositories": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/repo"
+      }
+    }
+  },
+  "$defs": {
+    "repo": {
+      "type": "object",
+      "required": [
+        "id",
+        "owner",
+        "name",
+        "isFork",
+        "isArchived",
+        "stars",
+        "forks",
+        "observations"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(github:[1-9][0-9]*|local:.+|private:[a-f0-9-]{36})$"
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "isFork": {
+          "type": "boolean"
+        },
+        "isArchived": {
+          "type": "boolean"
+        },
+        "stars": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "forks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "observations": {
+          "type": "object",
+          "required": [
+            "readme",
+            "license",
+            "usageGuide",
+            "ci",
+            "tests",
+            "changelog",
+            "contributing",
+            "codeOfConduct",
+            "securityPolicy",
+            "releases",
+            "demoOrDocs",
+            "packageArtifact",
+            "codebaseShape",
+            "createdAt",
+            "pushedAt",
+            "tags",
+            "issueResponseCount",
+            "pullRequestReviewCount",
+            "externalContributorCount"
+          ],
+          "properties": {
+            "readme": {
+              "$ref": "#/$defs/flag"
+            },
+            "license": {
+              "$ref": "#/$defs/flag"
+            },
+            "usageGuide": {
+              "$ref": "#/$defs/flag"
+            },
+            "ci": {
+              "$ref": "#/$defs/flag"
+            },
+            "tests": {
+              "$ref": "#/$defs/flag"
+            },
+            "changelog": {
+              "$ref": "#/$defs/flag"
+            },
+            "contributing": {
+              "$ref": "#/$defs/flag"
+            },
+            "codeOfConduct": {
+              "$ref": "#/$defs/flag"
+            },
+            "securityPolicy": {
+              "$ref": "#/$defs/flag"
+            },
+            "releases": {
+              "$ref": "#/$defs/flag"
+            },
+            "demoOrDocs": {
+              "$ref": "#/$defs/flag"
+            },
+            "packageArtifact": {
+              "$ref": "#/$defs/flag"
+            },
+            "codebaseShape": {
+              "$ref": "#/$defs/shape"
+            },
+            "createdAt": {
+              "$ref": "#/$defs/date"
+            },
+            "pushedAt": {
+              "$ref": "#/$defs/date"
+            },
+            "tags": {
+              "$ref": "#/$defs/flag"
+            },
+            "issueResponseCount": {
+              "$ref": "#/$defs/count"
+            },
+            "pullRequestReviewCount": {
+              "$ref": "#/$defs/count"
+            },
+            "externalContributorCount": {
+              "$ref": "#/$defs/count"
+            }
+          }
+        }
+      },
+      "if": {
+        "required": [
+          "visibility"
+        ],
+        "properties": {
+          "visibility": {
+            "const": "private"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "redactedName"
+        ],
+        "not": {
+          "required": [
+            "url"
+          ]
+        },
+        "properties": {
+          "redactedName": {
+            "const": true
+          },
+          "owner": {
+            "const": "Private owner"
+          },
+          "name": {
+            "pattern": "^Private repository( [1-9][0-9]*)?$"
+          },
+          "id": {
+            "pattern": "^private:"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "id": {
+            "pattern": "^(github|local):"
+          }
+        }
+      }
+    },
+    "unknown": {
+      "type": "object",
+      "required": [
+        "state",
+        "reason"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "deferred",
+            "unavailable"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "not": {
+        "required": [
+          "value"
+        ]
+      }
+    },
+    "flag": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/unknown"
+        },
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "value",
+            "sourceId",
+            "observedAt"
+          ],
+          "properties": {
+            "state": {
+              "const": "observed"
+            },
+            "value": {
+              "type": "boolean"
+            },
+            "sourceId": {
+              "enum": [
+                "local",
+                "github",
+                "legacy"
+              ]
+            },
+            "observedAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          }
+        }
+      ]
+    },
+    "shape": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/unknown"
+        },
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "value",
+            "sourceId",
+            "observedAt"
+          ],
+          "properties": {
+            "state": {
+              "const": "observed"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "sourceFileCount",
+                "testFileCount",
+                "exampleFileCount",
+                "oversizedSourceFileCount",
+                "medianSourceFileBytes",
+                "p90SourceFileBytes",
+                "testToSourceRatio"
+              ],
+              "properties": {
+                "sourceFileCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "testFileCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "exampleFileCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "oversizedSourceFileCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "medianSourceFileBytes": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "p90SourceFileBytes": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "testToSourceRatio": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            },
+            "sourceId": {
+              "enum": [
+                "local",
+                "github",
+                "legacy"
+              ]
+            },
+            "observedAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          }
+        }
+      ]
+    },
+    "date": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/unknown"
+        },
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "value",
+            "sourceId",
+            "observedAt"
+          ],
+          "properties": {
+            "state": {
+              "const": "observed"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sourceId": {
+              "enum": [
+                "local",
+                "github",
+                "legacy"
+              ]
+            },
+            "observedAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          }
+        }
+      ]
+    },
+    "count": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/unknown"
+        },
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "value",
+            "sourceId",
+            "observedAt"
+          ],
+          "properties": {
+            "state": {
+              "const": "observed"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sourceId": {
+              "enum": [
+                "local",
+                "github",
+                "legacy"
+              ]
+            },
+            "observedAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

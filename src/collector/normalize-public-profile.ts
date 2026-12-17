@@ -64,7 +64,7 @@ function normalizePublicGitHubRepository(repository: CollectedGitHubProfile["rep
     hasContributing: repository.files.hasContributing,
     hasCodeOfConduct: repository.files.hasCodeOfConduct,
     hasSecurityPolicy: repository.files.hasSecurityPolicy,
-    hasReleases: repository.hasReleasesOrTags,
+    hasReleases: repository.releases === undefined ? repository.hasReleasesOrTags : repository.releases === true,
     hasDemoOrDocs: repository.files.hasDemoOrDocs,
     hasPackageArtifact: repository.files.hasPackageArtifact,
     codebaseShape: repository.files.codebaseShape ? { ...repository.files.codebaseShape } : emptyCodebaseShape(),

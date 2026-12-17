@@ -10,7 +10,7 @@ import { writeTextFileAtomically, writeTextFilesAsSet } from "../src/cli/write-o
 import { renderCardFile } from "../src/cli/render-card";
 import { renderGitHubCardFile } from "../src/cli/render-github-card";
 import { GitHubCollectorError } from "../src/collector/github-client";
-import type { CollectPublicGitHubProfileOptions } from "../src";
+import type { CollectPublicGitHubProfileOptions } from "../src/legacy";
 import { renderGitHubReportFiles } from "../src/cli/render-github-report";
 import { renderGitHubArtifacts } from "../src/cli/render-github-artifacts";
 
@@ -43,7 +43,7 @@ describe("output writer exclusion", () => {
       const json = (value: unknown) => new Response(JSON.stringify(value));
       const fetcher = async (url: string) => {
         const path = new URL(url).pathname;
-        if (path.includes("/users/")) return json([{ owner: { login: "probe" }, name: "one", private: false, fork: false, archived: false, stargazers_count: 0, forks_count: 0, pushed_at: now.toISOString(), default_branch: "main" }]);
+        if (path.includes("/users/")) return json([{ owner: { login: "probe" }, name: "one", private: false, fork: false, archived: false, id: 101, stargazers_count: 0, forks_count: 0, pushed_at: now.toISOString(), default_branch: "main" }]);
         if (path.includes("/git/trees/")) return json({ tree: [{ path: "src/main.ts", type: "blob", size: 10 }], truncated: false });
         if (path.endsWith("/community/profile")) return json({ files: {} });
         if (path.endsWith("/readme")) return new Response("Usage");

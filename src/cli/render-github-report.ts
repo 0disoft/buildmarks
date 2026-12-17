@@ -8,10 +8,10 @@ import { resolveRequiredPath, tryWriteTextFilesAsSet, writeTextFilesAsSet } from
 import { privateLocalPublicCommitWarning } from "../shared/private-local-warning";
 import { assertSufficientEvidence } from "./collection-outcome";
 import {
-  createStaticReport,
+  evaluateSnapshot,
   renderStaticReportHtml,
   type CollectPublicGitHubProfileOptions
-} from "../index";
+} from "../index.js";
 
 import { collectGitHubRenderInput, fallbackReportOutputs, recoverGitHubOutput } from "./github-render-runtime.js";
 
@@ -47,8 +47,8 @@ export async function renderGitHubReportFiles(
   const destinations = { outputDirectory: resolvedOutputDirectory, htmlPath, jsonPath };
   return withOutputLocks([htmlPath, jsonPath], options, async lockedOptions => {
     try {
-      const { profile, scoringOptions } = await collectGitHubRenderInput(normalizedUsername, lockedOptions);
-      const report = createStaticReport(profile, scoringOptions);
+      const { profile, snapshot, scoringOptions } = await collectGitHubRenderInput(normalizedUsername, lockedOptions);
+      const report = evaluateSnapshot(snapshot, scoringOptions);
       assertSufficientEvidence(profile, report.profile);
       await writeTextFilesAsSet([
         { path: htmlPath, content: renderStaticReportHtml(report) },

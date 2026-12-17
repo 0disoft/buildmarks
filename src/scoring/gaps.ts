@@ -116,7 +116,7 @@ function repositorySignalGaps(repository: RepositoryInput): SignalGap[] {
   ], "A clear starting point helps other people understand, run, and reuse the project.");
 
   pushGap(gaps, repository, "shipping", [
-    [isMissingBooleanObservation(repository, "releases", repository.hasReleases), "release or tag"],
+    [isMissingBooleanObservation(repository, "releases", repository.hasReleases), "release"],
     [kind !== "application" && isMissingBooleanObservation(repository, "packageArtifact", repository.hasPackageArtifact), "package manifest"],
     [isMissingBooleanObservation(repository, "demoOrDocs", repository.hasDemoOrDocs), "docs or demo"]
   ], "A release trail shows that the project can be used, not merely browsed.", kind !== "documentation" && kind !== "experiment");

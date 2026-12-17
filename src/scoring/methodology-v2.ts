@@ -74,16 +74,16 @@ export const methodologyCriteria = [
   criterion("maintainability.recent", "maintainability", "history", 6, "recent-activity", `Maintained within the last ${repositoryHistoryPolicy.recentActivityDays} days`, "repository", maintainedKinds, ["pushedAt"]),
   criterion("maintainability.tests-ci", "maintainability", "corroborated", 20, "tests-backed-by-ci", "Tests and an automation workflow both found", "workflow", codeKinds, ["tests", "ci"]),
   criterion("maintainability.tests-files", "maintainability", "corroborated", 12, "tests-backed-by-files", "Tests found alongside the configured test-file share", "file", codeKinds, ["tests", "codebaseShape"]),
-  criterion("maintainability.release-notes", "maintainability", "corroborated", 14, "release-notes-match-shipping", "Release or tag and change history both found", "release", shippedKinds, ["releases", "changelog"]),
+  criterion("maintainability.release-notes", "maintainability", "corroborated", 14, "release-notes-match-shipping", "Release and change history both found", "release", shippedKinds, ["releases", "changelog"]),
 
   criterion("completeness.readme", "completeness", "presence", 10, "readme", "README found", "file", allKinds, ["readme"]),
   criterion("completeness.usage", "completeness", "presence", 12, "usage-guide", "Setup or usage guidance found", "file", allKinds, ["usageGuide"]),
   criterion("completeness.license", "completeness", "presence", 8, "license", "License found", "file", allKinds, ["license"]),
-  criterion("completeness.release", "completeness", "presence", 8, "releases", "Release or tag found", "release", shippedKinds, ["releases"]),
+  criterion("completeness.release", "completeness", "presence", 8, "releases", "Release found", "release", shippedKinds, ["releases"]),
   criterion("completeness.docs", "completeness", "presence", 8, "docs-or-demo", "Documentation or demo reference found", "repository", allKinds, ["demoOrDocs"]),
   criterion("completeness.package", "completeness", "presence", 8, "package-artifact", "Project manifest found", "config", packagedKinds, ["packageArtifact"]),
   criterion("completeness.readme-usage", "completeness", "corroborated", 20, "readme-backed-by-usage", "README and setup or usage guidance both found", "file", allKinds, ["readme", "usageGuide"]),
-  criterion("completeness.release-package", "completeness", "corroborated", 16, "release-backed-by-package", "Release or tag and project manifest both found", "release", packagedKinds, ["releases", "packageArtifact"]),
+  criterion("completeness.release-package", "completeness", "corroborated", 16, "release-backed-by-package", "Release and project manifest both found", "release", packagedKinds, ["releases", "packageArtifact"]),
   criterion("completeness.docs-examples", "completeness", "corroborated", 10, "docs-backed-by-examples", "Documentation or demo and examples or fixtures both found", "file", maintainedKinds, ["demoOrDocs", "codebaseShape"]),
 
   criterion("usability.readme", "usability", "presence", 10, "readme", "README found", "file", allKinds, ["readme"]),
@@ -95,19 +95,19 @@ export const methodologyCriteria = [
   criterion("usability.install-examples", "usability", "corroborated", 18, "install-backed-by-examples", "Project manifest and examples or fixtures both found", "file", packagedKinds, ["packageArtifact", "codebaseShape"]),
   criterion("usability.docs-examples", "usability", "corroborated", 8, "docs-backed-by-examples", "Documentation or demo and examples or fixtures both found", "file", maintainedKinds, ["demoOrDocs", "codebaseShape"]),
 
-  criterion("shipping.release", "shipping", "presence", 14, "releases", "Release or tag found", "release", shippedKinds, ["releases"]),
+  criterion("shipping.release", "shipping", "presence", 14, "releases", "Release found", "release", shippedKinds, ["releases"]),
   criterion("shipping.package", "shipping", "presence", 10, "package-artifact", "Project manifest found", "config", packagedKinds, ["packageArtifact"]),
   criterion("shipping.docs", "shipping", "presence", 8, "docs-or-demo", "Documentation or demo reference found", "repository", shippedKinds, ["demoOrDocs"]),
   criterion("shipping.recent", "shipping", "history", 8, "recent-activity", `Shipping or maintenance activity found within ${repositoryHistoryPolicy.recentActivityDays} days`, "repository", shippedKinds, ["pushedAt"]),
-  criterion("shipping.release-package", "shipping", "corroborated", 34, "release-backed-by-package", "Release or tag and project manifest both found", "release", packagedKinds, ["releases", "packageArtifact"]),
-  criterion("shipping.release-notes", "shipping", "corroborated", 26, "release-notes-match-shipping", "Release or tag and change history both found", "release", shippedKinds, ["releases", "changelog"]),
+  criterion("shipping.release-package", "shipping", "corroborated", 34, "release-backed-by-package", "Release and project manifest both found", "release", packagedKinds, ["releases", "packageArtifact"]),
+  criterion("shipping.release-notes", "shipping", "corroborated", 26, "release-notes-match-shipping", "Release and change history both found", "release", shippedKinds, ["releases", "changelog"]),
 
   criterion("consistency.history", "consistency", "history", 16, "established-history", `Public project history spans at least ${repositoryHistoryPolicy.establishedHistoryDays} days`, "repository", maintainedKinds, ["createdAt"]),
   criterion("consistency.recent", "consistency", "history", 14, "recent-activity", `Project activity found within the last ${repositoryHistoryPolicy.recentActivityDays} days`, "repository", maintainedKinds, ["pushedAt"]),
   criterion("consistency.changelog", "consistency", "presence", 10, "changelog", "Change history found", "file", maintainedKinds, ["changelog"]),
-  criterion("consistency.release", "consistency", "presence", 10, "releases", "Release or tag found", "release", shippedKinds, ["releases"]),
+  criterion("consistency.release", "consistency", "presence", 10, "releases", "Release found", "release", shippedKinds, ["releases"]),
   criterion("consistency.sustained", "consistency", "corroborated", 30, "sustained-history", "The project is both established and recently maintained", "repository", maintainedKinds, ["createdAt", "pushedAt"]),
-  criterion("consistency.release-notes", "consistency", "corroborated", 20, "release-notes-match-shipping", "Release or tag and change history both found", "release", shippedKinds, ["releases", "changelog"]),
+  criterion("consistency.release-notes", "consistency", "corroborated", 20, "release-notes-match-shipping", "Release and change history both found", "release", shippedKinds, ["releases", "changelog"]),
 
   criterion("stewardship.license", "stewardship", "presence", 10, "license", "License found", "file", maintainedKinds, ["license"]),
   criterion("stewardship.security", "stewardship", "presence", 10, "security-policy", "Security contact path found", "file", maintainedKinds, ["securityPolicy"]),
@@ -117,7 +117,7 @@ export const methodologyCriteria = [
   criterion("stewardship.recent", "stewardship", "history", 8, "recent-activity", `Project care is visible within the last ${repositoryHistoryPolicy.recentActivityDays} days`, "repository", maintainedKinds, ["pushedAt"]),
   criterion("stewardship.community", "stewardship", "corroborated", 20, "community-guardrails", "Contribution and conduct guidance both found", "file", maintainedKinds, ["contributing", "codeOfConduct"]),
   criterion("stewardship.ownership", "stewardship", "corroborated", 14, "ownership-paths", "Contribution and security guidance both found", "file", maintainedKinds, ["contributing", "securityPolicy"]),
-  criterion("stewardship.release-notes", "stewardship", "corroborated", 12, "release-notes-match-shipping", "Release or tag and change history both found", "release", shippedKinds, ["releases", "changelog"])
+  criterion("stewardship.release-notes", "stewardship", "corroborated", 12, "release-notes-match-shipping", "Release and change history both found", "release", shippedKinds, ["releases", "changelog"])
 ] as const satisfies readonly CriterionDefinition[];
 
 function criterion(

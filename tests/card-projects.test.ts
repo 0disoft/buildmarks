@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import fixture from "../fixtures/example-public-profile.json";
-import { privateLocalSignalVisibility, scoreUserProfile, type ProfileInput, type RepoSignal } from "../src";
+import { privateLocalSignalVisibility, scoreUserProfile, type ProfileInput, type RepoSignal } from "../src/legacy";
 import { selectCardProjects } from "../src/renderer/card-projects";
 
 const report = scoreUserProfile(fixture as ProfileInput, { now: new Date("2026-05-28") });

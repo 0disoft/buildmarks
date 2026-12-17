@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import fixture from "../fixtures/example-public-profile.json";
 import { classifyProfilePersona, scoreUserProfile, signalDimensions, type ProfileInput,
-  type SignalDimension, type ScoreAssessment } from "../src";
+  type SignalDimension, type ScoreAssessment } from "../src/legacy";
 import { personaDefinitions } from "../src/shared/persona-catalog";
 import { resolveProfilePersona } from "../src/scoring/profile-persona";
 

@@ -12,6 +12,8 @@ No language pie charts.
 Just a public snapshot of maintainability, readiness, ease of use, shipping, consistency, and project care.
 ```
 
+See [the v1 migration guide](docs/migration-v1.md) for the new library and JSON contracts. The published v0 workflow below keeps its original output format.
+
 ## Quick Start: GitHub Profile README
 
 1. Copy [examples/profile-readme-workflow.yml](examples/profile-readme-workflow.yml) into your profile README repository as `.github/workflows/update-buildmarks-card.yml`.
@@ -50,7 +52,7 @@ Browse [all 30 personas and Balanced Builder](docs/personas.md), or read [the ca
 
 ## Status
 
-Buildmarks is in v0 foundation stage. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
+This checkout targets Buildmarks 1.0.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
 
 The intended license is 0BSD so the scoring rules, renderer, and self-host path can stay easy to reuse.
 
@@ -114,13 +116,13 @@ Examples of what Buildmarks can find:
 
 ## How Scoring Works
 
-Scoring rules `2.0.1` review each repository according to its kind: `library`, `application`, `cli`, `documentation`, `monorepo`, `experiment`, or `general`. Checks that do not fit are left out, and details Buildmarks could not inspect are left undecided instead of becoming failures.
+Scoring rules `3.0.0` review each repository according to its kind: `library`, `application`, `cli`, `documentation`, `monorepo`, `experiment`, or `general`. Checks that do not fit are left out, and details Buildmarks could not inspect are left undecided instead of becoming failures.
 
 A project area needs at least half of its relevant details checked before it receives a score. The profile shows its normal tier when at least 85% of the project details and attempted repositories were checked. Isolated files can reach at most 40; a higher score needs another project detail to back them up, such as tests paired with CI or a release paired with an installable package.
 
 All eligible repositories that were successfully evaluated contribute to the profile calculation. The card display is shorter and uses a kind-stratified selection so different project types have a chance to appear. The report records both evaluated and displayed counts.
 
-Static JSON reports use `schemaVersion: "buildmarks-report/v1"` while the scoring rules use `methodologyVersion: "2.0.1"`. They are separate version lines. The npm package includes the JSON schema at `schemas/buildmarks-report-v1.schema.json`.
+Static JSON reports use `schemaVersion: "buildmarks-report/v2"` while the scoring rules use `methodologyVersion: "3.0.0"`. They are separate version lines. The npm package includes the JSON schema at `schemas/buildmarks-report-v2.schema.json`.
 
 See [docs/scoring.md](docs/scoring.md) for the complete calculation and its limits.
 
@@ -147,7 +149,7 @@ Buildmarks v0 is packaged as a public OSS core and GitHub Action artifact genera
 
 The primary v0 adoption path is backend-free profile README generation: `assets/buildmarks.svg`, `assets/buildmarks-report/buildmarks-report.html`, and `assets/buildmarks-report/buildmarks-report.json`. The composite action generates artifacts only; caller workflows own checkout, `contents: write`, commit, and push behavior.
 
-Release history is tracked in [CHANGELOG.md](CHANGELOG.md). The public Action channel is `0disoft/buildmarks@v0`. To select this release explicitly, use `0disoft/buildmarks@v0.6.0` or npm package version `0.6.0`.
+Release history is tracked in [CHANGELOG.md](CHANGELOG.md). The public Action channel is `0disoft/buildmarks@v0`. To pin the previous release, use `0disoft/buildmarks@v0.6.0` or npm package version `0.6.0`.
 
 Buildmarks is published to npm as `buildmarks`, but the package has no `bin` entry yet. The recommended v0 adoption path is still the `0disoft/buildmarks@v0` GitHub Action. The npm package and dry-run package contents contract are documented in [docs/npm-packaging.md](docs/npm-packaging.md). npm releases are published from `.github/workflows/release.yml` through npm Trusted Publisher OIDC when a `vX.Y.Z` tag matches `package.json`.
 
@@ -180,27 +182,24 @@ Owner-supplied private repositories are documented separately in [the private re
 
 Future issue, review, and contributor checks are documented in [Future Activity Checks](docs/activity-aggregate-methodology.md). Cache behavior is documented in [Cache Rules](docs/cache-contract.md).
 
-The npm packaging status is documented in [docs/npm-packaging.md](docs/npm-packaging.md). The package includes `schemas/buildmarks-report-v1.schema.json` and can be inspected with `npm pack --dry-run`.
+The npm packaging status is documented in [docs/npm-packaging.md](docs/npm-packaging.md). The package includes `schemas/buildmarks-report-v2.schema.json` and can be inspected with `npm pack --dry-run`.
 
 ## Collect from Public GitHub Data
 
 Buildmarks can collect a normalized profile report from public GitHub REST API responses:
 
 ```ts
-import { collectPublicGitHubProfile, normalizePublicGitHubProfile, scoreUserProfile } from "buildmarks";
+import { collectGitHubSnapshot, evaluateSnapshot } from "buildmarks";
 
-const collected = await collectPublicGitHubProfile("octocat", {
-  token: "optional-public-data-token"
-});
-const profile = normalizePublicGitHubProfile(collected);
-const report = scoreUserProfile(profile);
+const snapshot = await collectGitHubSnapshot({ username: "octocat" });
+const report = evaluateSnapshot(snapshot);
 ```
 
 The token is optional and must be passed explicitly. Buildmarks does not read tokens from environment variables. The collector is public-only and does not collect private repositories, follower counts, language percentages, contribution streaks, or raw commit counts.
 
 The live collector is still a local library surface, not a hosted endpoint. It intentionally has no cache storage, Redis/KV binding, Cloudflare Worker, billing, or web server in this repository.
 
-Private repositories are not part of `collectPublicGitHubProfile()`. Use `collectOwnerSuppliedGitHubProfile()` or the Action `private-local: "true"` input only when the owner explicitly supplies a read token. Private-local output follows [the private repository rules](docs/private-repository-signal-contract.md) and is labeled `Public + Private Projects`. Even with hidden names, the files can reveal private project details, so do not commit the SVG, HTML, or JSON to a public profile unless you intend to share those details.
+Private repositories are excluded by default. Use `collectGitHubSnapshot({ username, token, privateLocal: true })` or the Action `private-local: "true"` input only when the owner explicitly supplies a read token. Private-local output follows [the private repository rules](docs/private-repository-signal-contract.md) and is labeled `Public + Private Projects`. Even with hidden names, the files can reveal private project details, so do not commit the SVG, HTML, or JSON to a public profile unless you intend to share those details.
 
 ## Generate from a GitHub Username
 
@@ -337,7 +336,7 @@ out/report/buildmarks-report.json
 
 The report shows project-area scores, how much Buildmarks checked, what it found, improvement ideas, project kinds, and clear limits. Its calculation uses every eligible repository that was successfully reviewed even when the card displays only a representative subset. The JSON also records attempted, missed, checked, and displayed repository counts.
 
-The JSON declares `schemaVersion: "buildmarks-report/v1"` and `methodologyVersion: "2.0.1"`. Validate it with the packaged schema at `schemas/buildmarks-report-v1.schema.json`; the JSON shape and scoring rules have separate version numbers.
+The JSON declares `schemaVersion: "buildmarks-report/v2"` and `methodologyVersion: "3.0.0"`. Validate it with the packaged schema at `schemas/buildmarks-report-v2.schema.json`; the JSON shape and scoring rules have separate version numbers.
 
 To generate the same report directly from public GitHub data:
 
@@ -356,7 +355,7 @@ bun src/cli/render-github-card.ts octocat out/octocat-card.svg
 
 ## Development
 
-Buildmarks uses Bun for the current v0 scaffold.
+Buildmarks uses Bun for development.
 
 ```bash
 bun run check
@@ -407,9 +406,9 @@ Before writing, each local renderer checks its output paths against the profile 
 ## API-Free Example
 
 ```ts
-import { renderUserSignalCard, scoreUserProfile } from "buildmarks";
+import { renderUserSignalCard, evaluateSnapshot, importLegacyProfile } from "buildmarks";
 
-const report = scoreUserProfile(profileFixture);
+const report = evaluateSnapshot(importLegacyProfile(profileFixture));
 const svg = renderUserSignalCard(report);
 ```
 

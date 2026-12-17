@@ -237,6 +237,7 @@ ${rows.join("")}
 
 export function renderRepositorySignalCard(report: RepoSignal, options: RenderCardOptions = {}): string {
   const theme = normalizeTheme(options.theme);
+  if (report.assessment?.score === null) return renderFallbackCard("Insufficient repository evidence", options);
   const repoNameRaw = `${report.owner}/${report.name}`;
   const repoName = fitText(repoNameRaw, 38);
   const overall = safeScore(report.overall);

@@ -9,13 +9,13 @@ import { resolveRequiredPath, tryWriteTextFilesAsSet, writeTextFilesAsSet } from
 import { privateLocalPublicCommitWarning } from "../shared/private-local-warning";
 import { assertSufficientEvidence } from "./collection-outcome";
 import {
-  createStaticReport,
+  evaluateSnapshot,
   renderFallbackCard,
   renderStaticReportHtml,
   renderUserSignalCard,
   type CollectPublicGitHubProfileOptions,
   type RenderCardOptions
-} from "../index";
+} from "../index.js";
 
 import { collectGitHubRenderInput, fallbackReportOutputs, githubRefreshFailureMessage, recoverGitHubOutput } from "./github-render-runtime.js";
 
@@ -57,11 +57,11 @@ export async function renderGitHubArtifacts(
   const destinations = { svgPath: resolvedSvgPath, reportDirectory: resolvedReportDirectory, htmlPath, jsonPath };
   return withOutputLocks([resolvedSvgPath, htmlPath, jsonPath], options, async lockedOptions => {
     try {
-      const { profile, scoringOptions } = await collectGitHubRenderInput(normalizedUsername, lockedOptions);
-      const report = createStaticReport(profile, scoringOptions);
+      const { profile, snapshot, scoringOptions } = await collectGitHubRenderInput(normalizedUsername, lockedOptions);
+      const report = evaluateSnapshot(snapshot, scoringOptions);
       assertSufficientEvidence(profile, report.profile);
       await writeTextFilesAsSet([
-        { path: resolvedSvgPath, content: renderUserSignalCard(report.profile, lockedOptions) },
+        { path: resolvedSvgPath, content: renderUserSignalCard(report, lockedOptions) },
         { path: htmlPath, content: renderStaticReportHtml(report) },
         { path: jsonPath, content: `${JSON.stringify(report, null, 2)}\n` }
       ], undefined, lockedOptions);

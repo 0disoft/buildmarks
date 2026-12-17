@@ -4,7 +4,7 @@ import {
   privateLocalGitHubCollectorPolicy,
   validateGitHubCollectorPolicy,
   type GitHubCollectorPolicy
-} from "../src";
+} from "../src/legacy";
 
 describe("GitHub collector operations policy", () => {
   test("defaults to public-only collection with no private token scope", () => {

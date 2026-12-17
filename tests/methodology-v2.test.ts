@@ -10,7 +10,7 @@ import {
   scoringMethodologyVersion,
   type ProfileInput,
   type RepositoryInput
-} from "../src";
+} from "../src/legacy";
 
 const now = new Date("2026-05-28T00:00:00.000Z");
 const sourceRepository = (fixture as ProfileInput).repositories[0]!;
@@ -22,7 +22,7 @@ describe("scoring methodology v2", () => {
       .toBe("Tests and an automation workflow both found");
     for (const dimension of ["maintainability", "shipping", "consistency", "stewardship"]) {
       expect(scored.evidenceLedger.find((item) => item.criterionId === `${dimension}.release-notes`)?.label)
-        .toBe("Release or tag and change history both found");
+        .toBe("Release and change history both found");
     }
   });
   test("keeps report format and scoring method versions separate", () => {

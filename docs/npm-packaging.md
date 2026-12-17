@@ -5,11 +5,11 @@ Buildmarks is published to npm as a library. For a profile README that only need
 ## Current Status
 
 - npm package name: `buildmarks`
-- Current package version: `0.6.0`
+- Current package version: `1.0.0`
 - Do not add a package `bin` entry yet.
 - Export the library from `dist/index.js` with TypeScript declarations at `dist/index.d.ts`.
 - Keep the package contents dry-run checkable with `npm pack --dry-run`.
-- Ship the static report schema at `schemas/buildmarks-report-v1.schema.json`.
+- Ship the static report schema at `schemas/buildmarks-report-v2.schema.json`.
 - Keep `0disoft/buildmarks@v0` as the recommended profile README artifact workflow.
 - Publish from `.github/workflows/release.yml` with npm Trusted Publisher OIDC when the pushed `vX.Y.Z` tag matches `package.json`.
 
@@ -70,6 +70,6 @@ Generated `dist/` is created during `prepack`; it belongs in the package but not
 
 ## JSON and Scoring Versions
 
-Static JSON reports currently declare `schemaVersion: "buildmarks-report/v1"`. Consumers can validate that envelope with the packaged file `schemas/buildmarks-report-v1.schema.json`.
+Static JSON reports currently declare `schemaVersion: "buildmarks-report/v2"`. Consumers can validate that envelope with the packaged file `schemas/buildmarks-report-v2.schema.json`.
 
-The same report also carries `methodologyVersion: "2.0.1"`. `schemaVersion` names the JSON shape, while `methodologyVersion` names the scoring rules that produced the values. Consumers should not treat one as an alias for the other.
+The same report also carries `methodologyVersion: "3.0.0"`. `schemaVersion` names the JSON shape, while `methodologyVersion` names the scoring rules that produced the values. Consumers should not treat one as an alias for the other.

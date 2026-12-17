@@ -44,7 +44,7 @@ Default repository limits:
 - Spend at most 160 GitHub REST requests per profile collection by default. Policy validation caps this at 600, and every retry spends budget. A normal public scan uses one list request plus five detail requests per repository (501 requests for 100 repositories), with one additional optional account-total request when a token is supplied. Extra list pages and retries also spend budget. The default remains 160.
 - Analyze repositories pushed within the last 365 days by default. Policy validation caps this at 3650.
 
-The scan limit protects API cost and local runtime. Bounded concurrency shortens the wait without turning a profile refresh into an uncontrolled burst. The display setting limits what the card can show, but scoring rules `2.0.1` use every eligible repository that was successfully reviewed, not only the repositories selected for display.
+The scan limit protects API cost and local runtime. Bounded concurrency shortens the wait without turning a profile refresh into an uncontrolled burst. The display setting limits what the card can show, but scoring rules `3.0.0` use every eligible repository that was successfully reviewed, not only the repositories selected for display.
 
 The scan limit must be greater than or equal to the display limit exposed as `maxRepositoriesScored`.
 

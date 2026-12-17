@@ -3,7 +3,7 @@ import fixture from "../fixtures/example-public-profile.json";
 import {
   analyzeSignalGaps, collectOwnerSuppliedGitHubProfile, collectPublicGitHubProfile,
   createStaticReport, defaultGitHubCollectorPolicy, scoreUserProfile, type ProfileInput
-} from "../src";
+} from "../src/legacy";
 import { parseProfileInput } from "../src/cli/profile-input";
 
 const now = new Date("2026-05-28T00:00:00Z");

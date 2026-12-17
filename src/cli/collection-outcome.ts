@@ -18,7 +18,7 @@ export class InsufficientEvidenceError extends Error {
   }
 }
 
-export function assertSufficientEvidence(profile: ProfileInput, report: UserSignalReport): void {
+export function assertSufficientEvidence(profile: ProfileInput, report: Pick<UserSignalReport, "evidenceStatus">): void {
   if (report.evidenceStatus === "insufficient") {
     throw new InsufficientEvidenceError(profile);
   }

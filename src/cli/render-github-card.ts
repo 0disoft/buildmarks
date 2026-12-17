@@ -12,10 +12,10 @@ import { InsufficientEvidenceError } from "./collection-outcome";
 import {
   renderFallbackCard,
   renderUserSignalCard,
-  scoreUserProfile,
+  evaluateSnapshot,
   type CollectPublicGitHubProfileOptions,
   type RenderCardOptions
-} from "../index";
+} from "../index.js";
 
 import { collectGitHubRenderInput, githubRefreshFailureMessage, recoverGitHubOutput } from "./github-render-runtime.js";
 
@@ -47,9 +47,9 @@ export async function renderGitHubCardFile(
 
   return withOutputLocks([resolvedOutputPath], options, async lockedOptions => {
     try {
-      const { profile, scoringOptions } = await collectGitHubRenderInput(normalizedUsername, lockedOptions);
-      const report = scoreUserProfile(profile, scoringOptions);
-      if (report.evidenceStatus === "insufficient") {
+      const { profile, snapshot, scoringOptions } = await collectGitHubRenderInput(normalizedUsername, lockedOptions);
+      const report = evaluateSnapshot(snapshot, scoringOptions);
+      if (report.profile.evidenceStatus === "insufficient") {
         const failure = await recoverGitHubCard(
           new InsufficientEvidenceError(profile), resolvedOutputPath,
           "Not enough complete repository data to calculate a reliable score", lockedOptions

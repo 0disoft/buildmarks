@@ -1,3 +1,5 @@
+import { importLegacyProfile, evaluateSnapshot, renderUserSignalCard as renderEvaluationCard } from "../src/index.js";
+import { profileFromSnapshot } from "../src/snapshot/snapshot.js";
 import { resolve } from "node:path";
 import { mkdir } from "node:fs/promises";
 import {
@@ -8,20 +10,21 @@ import {
   scoreRepository,
   scoreUserProfile,
   signalDimensions,
-  type ProfileInput,
   type SignalDimension,
   type SignalType,
   type UserSignalReport
-} from "../src/index.js";
+} from "../src/legacy.js";
 import { classifySignalType } from "../src/scoring/signal-type.js";
 import { writeTextFileAtomically } from "../src/cli/write-output.js";
 import { personaDefinitions } from "../src/shared/persona-catalog.js";
 
 const fixturePath = resolve("fixtures/example-public-profile.json");
-const profile = JSON.parse(await Bun.file(fixturePath).text()) as ProfileInput;
+const snapshot = importLegacyProfile(JSON.parse(await Bun.file(fixturePath).text()));
+const profile = profileFromSnapshot(snapshot);
 const now = parseFixtureDate(profile.generatedAt);
 const options = { now };
 const profileReport = scoreUserProfile(profile, options);
+const evaluation = evaluateSnapshot(snapshot, options);
 const gapsReport = analyzeSignalGaps(profile, options);
 const repository = profile.repositories.find((candidate) => candidate.name === "usable-toolkit");
 
@@ -32,11 +35,11 @@ if (repository === undefined) {
 await Promise.all([
   writeTextFileAtomically(
     resolve("examples/assets/example-card.svg"),
-    renderUserSignalCard(profileReport)
+    renderEvaluationCard(evaluation)
   ),
   writeTextFileAtomically(
     resolve("examples/assets/example-detailed-card.svg"),
-    renderUserSignalCard(profileReport, { layout: "detailed" })
+    renderEvaluationCard(evaluation, { layout: "detailed" })
   ),
   writeTextFileAtomically(
     resolve("examples/assets/example-gaps-card.svg"),

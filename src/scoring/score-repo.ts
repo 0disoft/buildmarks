@@ -23,6 +23,8 @@ export const repositoryOverallWeights = {
 
 export interface ScoreRepoOptions {
   now?: Date;
+  weights?: Record<SignalDimension, number>;
+  criteria?: ReadonlySet<string>;
 }
 
 export function scoreRepository(
@@ -35,8 +37,8 @@ export function scoreRepository(
   const includesPrivateRepositories = isPrivateRepository(repository);
   const owner = includesPrivateRepositories ? "Private owner" : repository.owner;
   const repositoryKind = resolveRepositoryKind(repository);
-  const assessed = assessRepository(repository, repositoryKind, now, repository.name);
-  const weightedOverall = weightedRepositoryOverall(assessed.dimensions);
+  const assessed = assessRepository(repository, repositoryKind, now, repository.name, options.criteria);
+  const weightedOverall = weightedRepositoryOverall(assessed.dimensions, options.weights);
   const overallAssessment = {
     ...assessed.overall,
     score: assessed.overall.score === null ? null : weightedOverall
@@ -70,13 +72,14 @@ function isPrivateRepository(repository: RepositoryInput): boolean {
 }
 
 export function weightedRepositoryOverall(
-  dimensions: RepoSignalV2["dimensions"]
+  dimensions: RepoSignalV2["dimensions"],
+  weights = repositoryOverallWeights
 ): number {
   const applicable = signalDimensions.filter(
     (dimension) => dimensions[dimension].assessment.score !== null
   );
   const totalWeight = applicable.reduce(
-    (total, dimension) => total + repositoryOverallWeights[dimension],
+    (total, dimension) => total + weights[dimension],
     0
   );
   if (totalWeight === 0) {
@@ -85,7 +88,7 @@ export function weightedRepositoryOverall(
   return Math.round(
     applicable.reduce(
       (total, dimension) =>
-        total + (dimensions[dimension].assessment.score ?? 0) * repositoryOverallWeights[dimension],
+        total + (dimensions[dimension].assessment.score ?? 0) * weights[dimension],
       0
     ) / totalWeight
   );

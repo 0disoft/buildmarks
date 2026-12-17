@@ -7,7 +7,7 @@ import {
   publicOnlySignalVisibility,
   validatePrivateRepositorySignalContract,
   type PrivateRepositorySignalContract
-} from "../src";
+} from "../src/legacy";
 
 describe("private repository signal contract", () => {
   test("keeps public-only as the default trust surface", () => {
@@ -142,7 +142,7 @@ describe("private repository signal contract", () => {
     expect(scoring).toContain("private file contents stay outside the built-in collector");
     expect(scoring).toContain("Private-local mode is owner-controlled and opt-in");
     expect(readme).toContain("docs/private-repository-signal-contract.md");
-    expect(readme).toContain("Private repositories are not part of `collectPublicGitHubProfile()`");
+    expect(readme).toContain("Private repositories are excluded by default");
     expect(combined).toContain("owner-supplied");
   });
 });

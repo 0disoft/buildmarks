@@ -11,8 +11,8 @@ import {
   classifyProfilePersona,
   scoreRepository,
   scoreUserProfile
-} from "../src";
-import type { ProfileInput } from "../src";
+} from "../src/legacy";
+import type { ProfileInput } from "../src/legacy";
 
 const now = new Date("2026-05-28T00:00:00.000Z");
 const visibleVersion = `v${buildmarksVersion}`;

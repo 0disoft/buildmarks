@@ -43,6 +43,10 @@ export function scoreUserProfile(
   input: ProfileInput,
   options: ScoreUserProfileOptions = {}
 ): UserSignalReportV2 {
+  return evaluateProfile(input, options).profile;
+}
+
+export function evaluateProfile(input: ProfileInput, options: ScoreUserProfileOptions = {}) {
   validatePrivateRepositoryDisclosure(input);
   input = normalizeProfileRepositories(input);
   const now = resolveEvaluationTime(options.now, input.generatedAt);
@@ -54,9 +58,9 @@ export function scoreUserProfile(
     scored: scoreRepository(repository, { ...options, now })
   }));
   const displayed = selectDisplayedRepositories(evaluated, displayLimit);
-  const assessment = assessProfile(evaluated, collection);
+  const assessment = assessProfile(evaluated, collection, options.weights);
   const evidenceLedger = evaluated.flatMap(({ scored }) => scored.evidenceLedger);
-  return {
+  const profile: UserSignalReportV2 = {
     username: input.username,
     ...(input.totalOwnedRepositoryCount === undefined ? {} : { totalOwnedRepositoryCount: input.totalOwnedRepositoryCount }),
     generatedAt,
@@ -80,6 +84,7 @@ export function scoreUserProfile(
     evidenceLedger,
     limitations: buildLimitations(input, collection, evaluated.length, displayed.length, assessment)
   };
+  return { profile, evaluated, displayed };
 }
 
 function prepareProfileCollection(input: ProfileInput) {
@@ -107,7 +112,7 @@ function prepareProfileCollection(input: ProfileInput) {
 
 type ProfileCollection = ReturnType<typeof prepareProfileCollection>;
 
-function assessProfile(evaluated: readonly EvaluatedRepository[], collection: ProfileCollection) {
+function assessProfile(evaluated: readonly EvaluatedRepository[], collection: ProfileCollection, weights = repositoryOverallWeights) {
   const { collectionStatus, collectionCheckedRatio } = collection;
   const dimensionAssessments = Object.fromEntries(
     signalDimensions.map((dimension) => [
@@ -122,7 +127,7 @@ function assessProfile(evaluated: readonly EvaluatedRepository[], collection: Pr
   ) as Record<SignalDimension, number>;
   const overallAssessment = aggregateScoreAssessments(
     signalDimensions.map((dimension) => dimensionAssessments[dimension]),
-    signalDimensions.map((dimension) => repositoryOverallWeights[dimension])
+    signalDimensions.map((dimension) => weights[dimension])
   );
   const evidenceStatus = resolveEvidenceStatus(collectionStatus, overallAssessment);
   const unavailableDimensions = signalDimensions.filter(

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import fixture from "../fixtures/example-public-profile.json";
 import { createStaticReport, renderStaticReportHtml, renderUserSignalCard, scoreUserProfile,
-  signalDimensions, type ProfileInput, type SignalDimension } from "../src";
+  signalDimensions, type ProfileInput, type SignalDimension } from "../src/legacy";
 import { personaDefinitions } from "../src/shared/persona-catalog";
 
 const now = new Date(fixture.generatedAt);

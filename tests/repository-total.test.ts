@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import fixture from "../fixtures/collected-public-profile.json";
-import { collectOwnerSuppliedGitHubProfile, collectPublicGitHubProfile, normalizePublicGitHubProfile, scoreUserProfile } from "../src";
+import { collectOwnerSuppliedGitHubProfile, collectPublicGitHubProfile, normalizePublicGitHubProfile, scoreUserProfile } from "../src/legacy";
 import { readTotalOwnedRepositoryCount } from "../src/collector/repository-total";
 import { parseProfileInput } from "../src/cli/profile-input";
 

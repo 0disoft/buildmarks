@@ -42,12 +42,14 @@ export function assessRepository(
   repository: RepositoryInput,
   repositoryKind: RepositoryKindAssessment,
   now: Date,
-  outputRepositoryName: string
+  outputRepositoryName: string,
+  criteria?: ReadonlySet<string>
 ): RepositoryAssessmentResult {
   const dimensions = Object.fromEntries(
     signalDimensions.map((dimension) => {
       const { definitions, byId } = criterionIndexes.get(dimension)!;
-      const assessment = assessDimension(repository, repositoryKind, now, outputRepositoryName, dimension, definitions);
+      const selected = criteria ? definitions.filter(definition => criteria.has(definition.id)) : definitions;
+      const assessment = assessDimension(repository, repositoryKind, now, outputRepositoryName, dimension, selected);
       const evidence = assessment.criteria.flatMap((criterion) =>
         criterion.evidenceIds.map((id) => makeCriterionEvidence(id, outputRepositoryName, byId))
       );

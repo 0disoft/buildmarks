@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import fixture from "../fixtures/collected-public-profile.json";
-import { normalizePublicGitHubProfile, scoreUserProfile } from "../src";
-import type { CollectedGitHubProfile } from "../src";
+import { normalizePublicGitHubProfile, scoreUserProfile } from "../src/legacy";
+import type { CollectedGitHubProfile } from "../src/legacy";
 
 const now = new Date("2026-05-28T00:00:00.000Z");
 

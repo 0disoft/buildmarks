@@ -2,10 +2,10 @@ import { isOutputSafetyError } from "./output-errors.js";
 import { readProfileSource, resolveFileSystem } from "./file-system";
 import { throwIfCancelled } from "../shared/cancellation";
 import { dirname } from "node:path";
-import { analyzeSignalGaps, renderFallbackCard, renderSignalGapsCard } from "../index";
+import { analyzeSignalGaps, renderFallbackCard, renderSignalGapsCard } from "../legacy.js";
 import { isOptionLikeArgument, unknownOptionMessage } from "./args";
 import { assertInputNotReplaced, runLocalRenderCli } from "./input-output";
-import { parseProfileInput } from "./profile-input";
+import { readAnalysisInput, profileFromSnapshot } from "../snapshot/snapshot.js";
 import type { LocalRenderOptions } from "./local-render-options";
 import { isMainModule } from "./main";
 import { appendWriteFailure, resolveRequiredPath, tryWriteTextFile, writeTextFileAtomically } from "./write-output";
@@ -35,7 +35,7 @@ export async function renderGapsCardFile(
   try {
     const rawInput = await readProfileSource(resolvedInputPath, options);
     throwIfCancelled(options.signal);
-    const profile = parseProfileInput(JSON.parse(rawInput));
+    const profile = profileFromSnapshot(readAnalysisInput(JSON.parse(rawInput)));
     const report = analyzeSignalGaps(profile, options);
     const svg = renderSignalGapsCard(report, options);
 

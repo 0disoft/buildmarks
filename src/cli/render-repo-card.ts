@@ -7,10 +7,10 @@ import {
   renderRepositorySignalCard,
   scoreRepository,
   type RepositoryInput
-} from "../index";
+} from "../legacy.js";
 import { isOptionLikeArgument, unknownOptionMessage } from "./args";
 import { assertInputNotReplaced, runLocalRenderCli } from "./input-output";
-import { parseProfileInput } from "./profile-input";
+import { readAnalysisInput, profileFromSnapshot } from "../snapshot/snapshot.js";
 import type { LocalRenderOptions } from "./local-render-options";
 import { resolveEvaluationTime } from "../shared/evaluation-time";
 import { isMainModule } from "./main";
@@ -43,7 +43,7 @@ export async function renderRepoCardFile(
   try {
     const rawInput = await readProfileSource(resolvedInputPath, options);
     throwIfCancelled(options.signal);
-    const profile = parseProfileInput(JSON.parse(rawInput));
+    const profile = profileFromSnapshot(readAnalysisInput(JSON.parse(rawInput)));
     const repository = findRepository(profile.repositories, repositoryRef);
     if (repository === null) {
       throw new Error(`repository ${repositoryRef} was not found in profile input`);

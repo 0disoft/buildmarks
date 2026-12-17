@@ -1,0 +1,126 @@
+import { evaluateProfile } from "../scoring/score-user.js";
+import { analyzeSignalGapsWithSelection } from "../scoring/gaps.js";
+import { renderStaticReportHtml as renderHtml } from "../reporter/static-report.js";
+import { renderUserSignalCard as renderCard, type RenderCardOptions } from "../renderer/svg.js";
+import { profileFromSnapshot, type ObservationSnapshot } from "../snapshot/snapshot.js";
+import { dimensionLabels, scoringMethodologyVersion, signalDimensions, type RepoSignalV2, type SignalDimension,
+  type DimensionAssessment, type ScoreAssessment, type UserSignalReportV2, type UserSignalGapsReport,
+  type SignalType, type Evidence } from "../shared/types.js";
+import { compilePolicy, defaultPolicy, type EvaluationPolicy } from "./policy.js";
+
+export type EvidenceRecord = Evidence & { id: string; repositoryId: string };
+export interface RepositoryEvaluation extends Omit<RepoSignalV2, "overall" | "dimensions" | "weight" | "evidence" | "evidenceLedger"> {
+  id: string;
+  dimensions: Record<string, DimensionAssessment>;
+  evidence: EvidenceRecord[];
+}
+export interface ProfileEvaluation extends Omit<UserSignalReportV2,
+  "overall" | "dimensions" | "dimensionAssessments" | "topRepos" | "signalType" | "evidenceLedger" | "evidence" | "confidence" | "coverage"> {
+  dimensions: Record<string, ScoreAssessment>;
+  signalType: SignalType | null;
+  highlightIds: string[];
+}
+export interface EvaluationReport {
+  version: 2;
+  schemaVersion: "buildmarks-report/v2";
+  methodologyVersion: string;
+  snapshotId: string;
+  policy: EvaluationPolicy;
+  profile: ProfileEvaluation;
+  evaluations: RepositoryEvaluation[];
+  views: { featuredRepositoryIds: string[] };
+  gaps: UserSignalGapsReport;
+}
+
+export interface EvaluationOptions {
+  policy?: EvaluationPolicy;
+  maxRepositories?: number;
+  now?: Date;
+}
+
+export function evaluateSnapshot(snapshot: ObservationSnapshot, options: EvaluationOptions = {}): EvaluationReport {
+  const input = profileFromSnapshot(snapshot);
+  const policy = options.policy ?? defaultPolicy;
+  const { profile, evaluated, displayed } = evaluateProfile(input, {
+    ...compilePolicy(policy),
+    ...(options.now ? { now: options.now } : {}),
+    ...(options.maxRepositories === undefined ? {} : { maxRepositories: options.maxRepositories })
+  });
+  const ids = new Map(input.repositories.map((repo, index) => [repo, snapshot.repositories[index]!.id]));
+  const highlights = new Set(profile.evidence);
+  const highlightIds: string[] = [];
+  const evaluations = evaluated.map(({ input: repository, scored }): RepositoryEvaluation => {
+    const id = ids.get(repository)!;
+    const { dimensions, overall, evidenceLedger, evidence, weight, ...result } = scored;
+    const evidenceByCriterion = new Map<string, string>();
+    const records = evidenceLedger.map(item => {
+      const evidenceId = JSON.stringify([snapshot.snapshotId, id, item.criterionId]);
+      evidenceByCriterion.set(item.criterionId!, evidenceId);
+      if (highlights.has(item)) highlightIds.push(evidenceId);
+      return { ...item, repositoryId: id, id: evidenceId };
+    });
+    const assessments: Record<string, DimensionAssessment> = {};
+    for (const dimension of signalDimensions) {
+      const assessment = dimensions[dimension].assessment;
+      for (const criterion of assessment.criteria) {
+        const evidenceId = evidenceByCriterion.get(criterion.criterionId);
+        criterion.evidenceIds = evidenceId ? [evidenceId] : [];
+      }
+      assessments[dimension] = assessment;
+    }
+    return { ...result, id, dimensions: assessments, evidence: records };
+  });
+  const { overall, topRepos, dimensions, dimensionAssessments, signalType, evidenceLedger,
+    confidence, coverage, evidence, persona, ...summary } = profile;
+  const unavailable = summary.resultStatus === "unavailable" || summary.assessment.score === null;
+  if (policy.id !== defaultPolicy.id) {
+    summary.limitations.push(`Custom evaluation policy ${policy.id} ${policy.version}. Suggestions use the standard checks.`);
+  }
+  if (unavailable) {
+    summary.assessment = { ...summary.assessment, score: null, confidence: null, applicability: "unavailable" };
+    summary.evidenceStatus = "insufficient";
+    summary.resultStatus = "unavailable";
+  }
+  return {
+    version: 2, schemaVersion: "buildmarks-report/v2", methodologyVersion: scoringMethodologyVersion,
+    snapshotId: snapshot.snapshotId, policy: structuredClone(policy),
+    profile: { ...summary, dimensions: dimensionAssessments, highlightIds,
+      signalType: unavailable ? null : signalType, ...(!unavailable && persona ? { persona } : {}) },
+    evaluations,
+    views: { featuredRepositoryIds: displayed.map(item => ids.get(item.input)!) },
+    gaps: analyzeSignalGapsWithSelection(input, { now: new Date(profile.generatedAt), maxRepositories: profile.selection.displayLimit }, topRepos)
+  };
+}
+
+// Numeric placeholders are private to the original card layouts, never serialized.
+function presentation(report: EvaluationReport): UserSignalReportV2 {
+  const { profile, evaluations, views } = report;
+  const evidenceLedger = evaluations.flatMap(item => item.evidence);
+  const highlights = new Set(profile.highlightIds);
+  const topRepos = views.featuredRepositoryIds.map(id => {
+    const repo = evaluations.find(item => item.id === id);
+    if (!repo) throw new Error("Unknown featured repository");
+    const dimensions = {} as RepoSignalV2["dimensions"];
+    for (const key of signalDimensions) {
+      const assessment = repo.dimensions[key]!;
+      dimensions[key] = { key, label: dimensionLabels[key], maxScore: 100,
+        score: assessment.score ?? 0, assessment, evidence: repo.evidence.filter(item => item.dimension === key) };
+    }
+    return { ...repo, dimensions, weight: 1, overall: repo.assessment.score ?? 0, evidenceLedger: repo.evidence };
+  });
+  const dimensions = {} as Record<SignalDimension, number>;
+  for (const key of signalDimensions) dimensions[key] = profile.dimensions[key]!.score ?? 0;
+  return { ...profile, topRepos, evidenceLedger, evidence: evidenceLedger.filter(item => highlights.has(item.id)),
+    confidence: profile.assessment.confidence, coverage: profile.assessment.coverage,
+    dimensionAssessments: profile.dimensions as Record<SignalDimension, ScoreAssessment>, dimensions,
+    signalType: profile.signalType ?? "General Signal Profile", overall: profile.assessment.score ?? 0 };
+}
+
+export function renderUserSignalCard(report: EvaluationReport, options?: RenderCardOptions) {
+  return renderCard(presentation(report), options);
+}
+
+export function renderStaticReportHtml(report: EvaluationReport) {
+  const profile = presentation(report);
+  return renderHtml({ version: 1, profile, repositories: profile.topRepos, gaps: report.gaps });
+}

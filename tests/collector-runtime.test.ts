@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { collectOwnerSuppliedGitHubProfile, collectPublicGitHubProfile, defaultGitHubCollectorPolicy, type GitHubCollectorFetch, type TimeoutScheduler } from "../src";
+import { collectOwnerSuppliedGitHubProfile, collectPublicGitHubProfile, defaultGitHubCollectorPolicy, type GitHubCollectorFetch, type TimeoutScheduler } from "../src/legacy";
 import { fetchWithTimeout } from "../src/collector/request-timeout";
 import { resolveCollectorRuntime } from "../src/collector/runtime";
 

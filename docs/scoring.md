@@ -4,9 +4,9 @@ Buildmarks describes what it can see in a repository. It does not rank developer
 
 Public cards cover public repositories. Private-local cards may also include repositories supplied by their owner. Those private projects cannot be checked independently on public GitHub, so the card says that plainly.
 
-## Scoring Rules 2.0.1
+## Scoring Rules 3.0.0
 
-The current scoring rules are `2.0.1`. The JSON file still uses `schemaVersion: "buildmarks-report/v1"`. One number tracks how scores are calculated; the other tracks the JSON shape. They can change separately.
+The current scoring rules are `3.0.0`. The JSON file uses `schemaVersion: "buildmarks-report/v2"`. One number tracks how scores are calculated; the other tracks the JSON shape. They can change separately.
 
 ## What Buildmarks Looks At
 
@@ -37,7 +37,7 @@ Coverage decisions use the original observed/expected ratio; rounding a displaye
 
 ## How Points Add Up
 
-Combinations of observed project details are worth more than isolated files. These checks confirm that tests and a workflow, a release or tag and a project manifest, a release or tag and a changelog, or documentation and examples are both present.
+Combinations of observed project details are worth more than isolated files. These checks confirm that tests and a workflow, a release and a project manifest, a release and a changelog, or documentation and examples are both present.
 
 A project area supported only by standalone files can reach at most 40. The cap is lifted when a combined check passes. The internal `corroborated` basis describes co-occurrence: it does not prove that CI runs the tests, release versions match changelog entries, packages install, demos work, or examples agree with documentation. Buildmarks does not inspect those contents in these checks.
 
@@ -67,7 +67,7 @@ Buildmarks can use:
 - README and practical setup or usage guidance
 - license information
 - CI workflows and visible tests
-- changelogs, releases, and tags
+- changelogs and releases (tags are recorded separately and do not confirm a release)
 - documentation, demos, examples, and package manifests
 - contribution, conduct, and security guidance
 - rough repository-tree details such as test-file share and source-file size buckets
@@ -95,4 +95,4 @@ Private-local mode is owner-controlled and opt-in. Names are hidden by default, 
 
 The rule version and public types live in `src/shared/types.ts`. Checks and point values live in `src/scoring/methodology-v2.ts`. The code that scores one project area lives in `src/scoring/assessment.ts`; repository and profile totals live in `src/scoring/score-repo.ts` and `src/scoring/score-user.ts`.
 
-The static JSON and HTML output is implemented in `src/reporter/static-report.ts` and described by `schemas/buildmarks-report-v1.schema.json`. Example input lives in `fixtures/example-public-profile.json`.
+The static JSON and HTML output is implemented in `src/evaluation/report.ts` and `src/reporter/static-report.ts` and described by `schemas/buildmarks-report-v2.schema.json`. Example input lives in `fixtures/example-public-profile.json`.

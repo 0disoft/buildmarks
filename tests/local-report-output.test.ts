@@ -40,7 +40,7 @@ describe("local report output recovery", () => {
       const retried = await renderReportFiles(input, output);
       expect(retried.ok).toBe(true);
       expect(await readFile(html, "utf8")).toContain("<!doctype html>");
-      expect(JSON.parse(await readFile(json, "utf8")).schemaVersion).toBe("buildmarks-report/v1");
+      expect(JSON.parse(await readFile(json, "utf8")).schemaVersion).toBe("buildmarks-report/v2");
     });
   }
 });

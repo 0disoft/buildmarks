@@ -1,5 +1,5 @@
 import { collectOwnerSuppliedGitHubProfile, collectPublicGitHubProfile, type CollectPublicGitHubProfileOptions } from "../collector/github-client.js";
-import { normalizePublicGitHubProfile } from "../collector/normalize-public-profile.js";
+import { snapshotFromCollected, profileFromSnapshot } from "../snapshot/snapshot.js";
 import { throwIfCancelled } from "../shared/cancellation.js";
 import { inspectExistingOutput } from "./collection-outcome.js";
 import type { RenderFileOptions } from "./file-system.js";
@@ -16,12 +16,14 @@ export async function collectGitHubRenderInput(
   const collected = options.privateLocal === true
     ? await collectOwnerSuppliedGitHubProfile(username, options)
     : await collectPublicGitHubProfile(username, options);
-  const profile = normalizePublicGitHubProfile(collected);
+  const snapshot = snapshotFromCollected(collected);
+  const profile = profileFromSnapshot(snapshot);
+  if (collected.repositoryCollectionFailures) profile.repositoryCollectionFailures = collected.repositoryCollectionFailures;
   throwIfCancelled(options.signal);
   const scoringOptions = options.policy === undefined
     ? {}
     : { maxRepositories: options.policy.limits.maxRepositoriesScoredPerProfile };
-  return { profile, scoringOptions };
+  return { profile, snapshot, scoringOptions };
 }
 
 interface GitHubOutputRecovery {

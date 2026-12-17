@@ -16,7 +16,7 @@ const facts: Partial<Record<CriterionCheck, { group: string; label: string; incl
   ci: { group: "automation", label: "Workflow found" },
   "release-notes-match-shipping": { group: "shipping", label: "Release + changelog" },
   "release-backed-by-package": { group: "shipping", label: "Release + manifest", includes: ["package"] },
-  releases: { group: "shipping", label: "Release or tag found" },
+  releases: { group: "shipping", label: "Release found" },
   "readme-backed-by-usage": { group: "docs", label: "README + usage" },
   "usage-backed-by-docs": { group: "docs", label: "Usage + docs" },
   "docs-backed-by-examples": { group: "docs", label: "Docs + examples", includes: ["examples"] },

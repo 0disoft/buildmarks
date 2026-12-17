@@ -6,6 +6,13 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.0.0 - 2026-12-18
+
+- Replace the root scoring API with validated snapshots, versioned policies and report v2.
+- Preserve all reviewed repositories, reference the display selection by ID and keep unavailable scores null.
+- Separate GitHub releases from tags. Use public repository IDs and snapshot-local private aliases.
+- See [migration and rollback](docs/migration-v1.md) before changing an existing workflow.
+
 ## v0.6.0 - 2026-10-23
 
 - Add 30 playful profile personas and Balanced Builder, with distinct vector emblems and descriptions selected from available area scores.

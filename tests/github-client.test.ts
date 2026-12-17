@@ -6,7 +6,7 @@ import {
   defaultGitHubCollectorPolicy,
   type GitHubCollectorFetch,
   type GitHubCollectorPolicy
-} from "../src";
+} from "../src/legacy";
 
 const recentPushedAt = new Date().toISOString();
 

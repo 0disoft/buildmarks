@@ -10,8 +10,8 @@ import {
   scoreUserProfile,
   signalDimensions,
   signalTypes
-} from "../src";
-import type { ProfileInput, SignalDimension } from "../src";
+} from "../src/legacy";
+import type { ProfileInput, SignalDimension } from "../src/legacy";
 
 const now = new Date("2026-05-28T00:00:00.000Z");
 
@@ -651,7 +651,7 @@ describe("profile scoring", () => {
 
     expect(missing).toContain("README");
     expect(missing).toContain("tests");
-    expect(missing).toContain("release or tag");
+    expect(missing).toContain("release");
     expect(missing).toContain("contribution guide");
   });
 

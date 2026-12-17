@@ -9,7 +9,7 @@ export const signalDimensions = [
 
 export type SignalDimension = (typeof signalDimensions)[number];
 
-export const scoringMethodologyVersion = "2.0.1" as const;
+export const scoringMethodologyVersion = "3.0.0" as const;
 
 export type ScoringMethodologyVersion = typeof scoringMethodologyVersion;
 
@@ -237,6 +237,9 @@ export interface CollectedGitHubRepository {
   forks: number;
   createdAt: string | null;
   pushedAt: string | null;
+  githubId?: string;
+  releases?: boolean | null;
+  tags?: boolean | null;
   hasReleasesOrTags: boolean;
   files: CollectedRepositoryFileSignals;
   activity: CollectedRepositoryActivitySignals;

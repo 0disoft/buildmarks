@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import fixture from "../fixtures/example-public-profile.json";
-import { analyzeSignalGaps, createStaticReport, privateLocalSignalVisibility, scoreUserProfile, type ProfileInput } from "../src";
+import { analyzeSignalGaps, createStaticReport, privateLocalSignalVisibility, scoreUserProfile, type ProfileInput } from "../src/legacy";
 import { summarizeCodebaseShape } from "../src/collector/repository-tree-signals";
 
 const now = new Date("2026-05-28T00:00:00Z");

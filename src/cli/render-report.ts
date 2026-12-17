@@ -2,10 +2,10 @@ import { isOutputSafetyError } from "./output-errors.js";
 import { readProfileSource, resolveFileSystem } from "./file-system";
 import { throwIfCancelled } from "../shared/cancellation";
 import { join } from "node:path";
-import { createStaticReport, renderStaticReportHtml } from "../index";
+import { evaluateSnapshot, renderStaticReportHtml } from "../index.js";
 import { isOptionLikeArgument, unknownOptionMessage } from "./args";
 import { assertInputNotReplaced, runLocalRenderCli } from "./input-output";
-import { parseProfileInput } from "./profile-input";
+import { readAnalysisInput } from "../snapshot/snapshot.js";
 import type { LocalRenderOptions } from "./local-render-options";
 import { isMainModule } from "./main";
 import { appendWriteFailure, OutputSetRollbackError, resolveRequiredPath, tryWriteTextFilesAsSet, writeTextFilesAsSet } from "./write-output";
@@ -38,8 +38,8 @@ export async function renderReportFiles(
   try {
     const rawInput = await readProfileSource(resolvedInputPath, options);
     throwIfCancelled(options.signal);
-    const profile = parseProfileInput(JSON.parse(rawInput));
-    const report = createStaticReport(profile, options);
+    const snapshot = readAnalysisInput(JSON.parse(rawInput));
+    const report = evaluateSnapshot(snapshot, options);
     const html = renderStaticReportHtml(report);
 
     await writeTextFilesAsSet([

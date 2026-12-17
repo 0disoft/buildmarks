@@ -242,7 +242,7 @@ function renderRepository(repository: RepoSignal): string {
     : repository.evidence.slice(0, reportDisplayPolicy.htmlRepositoryEvidenceLimit).map((item) => escapeHtml(item.label)).join(" · ");
   return `<article class="item">
     <h3>${escapeHtml(repository.owner)}/${escapeHtml(repository.name)}</h3>
-    <p><strong>${safeScore(repository.overall)}/100</strong></p>
+    <p><strong>${repository.assessment?.score === null ? "Not scored" : safeScore(repository.overall) + "/100"}</strong></p>
     <p class="muted">${escapeHtml(formatRepositoryKind(kind))}</p>
     <p class="muted">${details}</p>
   </article>`;

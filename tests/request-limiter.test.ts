@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { collectPublicGitHubProfile, createGitHubRequestLimiter } from "../src";
+import { collectPublicGitHubProfile, createGitHubRequestLimiter } from "../src/legacy";
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
