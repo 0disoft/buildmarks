@@ -9,7 +9,7 @@ import type { CommandSettings } from "./config.js";
 import { readJson, readProjectSet } from "./offline-command.js";
 import { assertInputNotReplaced } from "./input-output.js";
 import { withOutputLocks } from "./output-lock.js";
-import { writeTextFilesAsSet } from "./write-output.js";
+import { assertDistinctOutputIdentities, resolveRequiredPath, writeTextFilesAsSet } from "./write-output.js";
 
 async function inspect(path: string) {
   try {
@@ -88,7 +88,7 @@ async function checkDirectory(path: string) {
   await access(ancestor, constants.W_OK);
 }
 
-export async function checkDestinations(settings: CommandSettings) {
+export async function checkDestinations(settings: CommandSettings, svgPath?: string) {
   const { command, output, configPath, files, store, autoHistory } = settings;
   const names: string[] = [];
   if (command === "collect" || command === "doctor" || command === "refresh" || settings.flags.has("demo")) {
@@ -105,7 +105,9 @@ export async function checkDestinations(settings: CommandSettings) {
   if (command === "history" || command === "doctor" || command === "refresh" && autoHistory) {
     names.push("buildmarks-history.svg", "buildmarks-history.json", "buildmarks-history.html");
   }
-  const paths = names.map(name => join(output, name));
+  const paths = names.map(name => svgPath !== undefined && name === "buildmarks.svg"
+    ? resolveRequiredPath(svgPath, "Output SVG path") : join(output, name));
+  if (svgPath !== undefined) await assertDistinctOutputIdentities(paths);
   for (const path of [configPath, ...files.values()]) await assertInputNotReplaced(path, paths);
   for (const path of paths) {
     const info = await inspect(path);

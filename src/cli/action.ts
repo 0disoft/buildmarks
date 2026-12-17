@@ -65,7 +65,7 @@ export async function runAction(env: Environment, fetcher?: GitHubCollectorFetch
       card = !!result.cardChanged;
       coverage = result.coverage ?? 0;
     } else {
-      await checkDestinations(settings);
+      await checkDestinations(settings, svg);
       const historyPath = join(settings.output, "buildmarks-history.json");
       const old = settings.autoHistory ? await readFile(historyPath, "utf8").catch(error => {
         if (error.code !== "ENOENT") throw error;

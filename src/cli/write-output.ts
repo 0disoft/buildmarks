@@ -130,7 +130,7 @@ async function writeLockedOutputSet(
   }
 }
 
-async function assertDistinctOutputIdentities(paths: readonly string[], fs: OutputFileSystem): Promise<void> {
+export async function assertDistinctOutputIdentities(paths: readonly string[], fs: OutputFileSystem = resolveFileSystem()): Promise<void> {
   const identities = await Promise.all(paths.map(async path => {
     const canonical = await canonicalFilePath(path, fs);
     return process.platform === "win32" ? canonical.toLowerCase() : canonical;

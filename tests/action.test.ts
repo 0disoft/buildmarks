@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { actionSettings, runAction } from "../src/cli/action";
@@ -41,4 +41,24 @@ test("action and CLI use identical settings and review rejects incomplete commit
 test("only card generation dates can change without rewriting the SVG", () => {
   expect(sameCard("Public · 2026-01-01</text>", "Public · 2026-02-01</text>")).toBe(true);
   expect(sameCard("70/100", "71/100")).toBe(false);
+});
+
+test("action rejects a custom card overlapping history before collection or publication", async () => {
+  const root = await mkdtemp(join(tmpdir(), "buildmarks-overlap-"));
+  try {
+    let requests = 0;
+    for (const extension of ["svg", "html", "json"]) {
+      const path = join(root, "buildmarks-history." + extension);
+      await writeFile(path, "existing");
+      await expect(runAction({ BUILDMARKS_USERNAME: "sample", BUILDMARKS_OUTPUT: path,
+        BUILDMARKS_REPORT_OUTPUT: root, BUILDMARKS_HISTORY: "true" }, async () => {
+        requests++;
+        return Response.json([]);
+      })).rejects.toThrow("Output destinations must be distinct");
+      expect(await readFile(path, "utf8")).toBe("existing");
+    }
+    expect(requests).toBe(0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
