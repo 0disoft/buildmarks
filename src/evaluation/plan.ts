@@ -45,7 +45,8 @@ export function planImprovements(snapshot: ObservationSnapshot, filters: PlanOpt
   }
   function trial(item: Improvement) {
     const index = byId.get(item.repositoryId)!;
-    const source = structuredClone(sources.get(item.repositoryId)!);
+    const baseline = sources.get(item.repositoryId)!;
+    const source = structuredClone(baseline);
     const { input } = applyAdditions(source, evaluated[index]!.input, [item.action]);
     const scored = scoreRepository(input, context.scoring);
     const next = scoreDetails(item.repositoryId, scored, input, context);
@@ -53,11 +54,21 @@ export function planImprovements(snapshot: ObservationSnapshot, filters: PlanOpt
     const common = difference(current.assessment.score, next.assessment.score);
     const project = difference(current.project?.assessment.score ?? null, next.project?.assessment.score ?? null);
     const gain = (common.delta ?? 0) + (target !== undefined && repositoryId ? 0 : project.delta ?? 0);
-    return { index, source, input, scored, next, gain, item };
+    return { index, baseline, source, input, scored, next, gain, item };
+  }
+  // A trial depends only on its repository. Committing an action replaces that source.
+  const trials = new Map<Improvement, ReturnType<typeof trial>>();
+  function currentTrial(item: Improvement) {
+    const cached = trials.get(item);
+    if (cached && cached.baseline === sources.get(item.repositoryId)) return cached;
+    const result = trial(item);
+    trials.set(item, result);
+    return result;
   }
   while (actions.length < limit && candidates.length && (target === undefined || (objective() ?? -1) < target)) {
-    const ranked = candidates.slice(0, 24).map(trial).sort((a,b) => b.gain - a.gain);
+    const ranked = candidates.slice(0, 24).map(currentTrial).sort((a,b) => b.gain - a.gain);
     const best = ranked[0]!;
+    trials.delete(best.item);
     candidates.splice(candidates.indexOf(best.item), 1);
     if (best.gain < 0) continue;
     actions.push(best.item);
