@@ -101,6 +101,7 @@ export interface DetailCache {
 export function reusable(cache: DetailCache, key: Section, now: number, size: number) {
   const item = cache[key];
   if (!item || item.at > now) return false;
+  if (key === "changelog" && cache.changelog?.tag !== cache.releases?.value.tag) return false;
   if ("size" in item && item.size !== size) {
     if (key === "ci" && cache.ci?.value) {
       const sample = cache.ci.value.recentCompletedRuns + cache.ci.value.excludedRuns;
@@ -155,7 +156,7 @@ export async function collectDelivery(repos: CollectedGitHubRepository[], branch
       if (key === "activity" && !cache.list) { job.attempts++; continue; }
       const tag = cache.releases?.value.tag;
       if (key === "changelog" && (!record.releases || !tag || !repo.files.hasChangelog)) continue;
-      const hit = reusable(cache, key, time, size) && (key !== "changelog" || cache.changelog?.tag === tag);
+      const hit = reusable(cache, key, time, size);
       job.attempts++;
       if (hit) job.hits++;
       try {

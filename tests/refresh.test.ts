@@ -306,6 +306,16 @@ test("optional delivery filters runs, separates releases and reuses only recent 
   }
   const expired = await refreshGitHub({ ...settings, cache: warm.cache, now: at(1) });
   expect(expired.report.delivery!.requests).toBe(3);
+
+  release.tag_name = "v3";
+  const releasesOnly = await refreshGitHub({ ...settings, include: "releases", cache: deep.cache, now: at(7) });
+  const check = { ...settings, include: "changelog", cache: releasesOnly.cache, now: at(8) };
+  const plan = planRefresh(check);
+  expect(plan.costs.find(item => item.key === "changelog")).toEqual({ key: "changelog", hits: 0, maxRequests: 1 });
+  const updated = await refreshGitHub(check);
+  expect(updated.report.delivery!.requests).toBe(1);
+  expect(plan.detailRequests).toBe(updated.report.delivery!.requests);
+  expect(planRefresh({ ...check, cache: updated.cache }).detailRequests).toBe(0);
   const fresh = analyzeHistory([deep.snapshot, cached.snapshot, expired.snapshot]);
   for (const period of fresh.maintenance!) {
     expect(period).toMatchObject({ ciCompared: 1, ciRecovered: 0 });
