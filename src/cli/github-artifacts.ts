@@ -1,0 +1,127 @@
+import { refreshGitHub } from "../collector/refresh.js";
+import { profileFromSnapshot } from "../snapshot/snapshot.js";
+import { withOutputLocks } from "./output-lock.js";
+import { throwIfCancelled } from "../shared/cancellation";
+import { resolveFileSystem, type RenderFileOptions } from "./file-system";
+import { dirname, join } from "node:path";
+import { resolveRequiredPath, tryWriteTextFilesAsSet, writeTextFilesAsSet } from "./write-output";
+import { assertSufficientEvidence } from "./collection-outcome";
+import {
+  evaluateSnapshot,
+  renderFallbackCard,
+  renderStaticReportHtml,
+  renderUserSignalCard,
+  type CollectPublicGitHubProfileOptions,
+  type EvaluationPolicy, type ProjectPolicySet, type RenderCardOptions
+} from "../index.js";
+
+import { collectGitHubRenderInput, fallbackReportOutputs, githubRefreshFailureMessage, recoverGitHubOutput } from "./github-render-runtime.js";
+
+export interface RenderGitHubArtifactsOptions extends CollectPublicGitHubProfileOptions, RenderFileOptions, RenderCardOptions {
+  privateLocal?: boolean;
+  saveSnapshot?: boolean;
+  evaluationPolicy?: EvaluationPolicy;
+  projectPolicies?: ProjectPolicySet;
+  refreshMode?: "full" | "incremental" | "force-refresh";
+}
+
+export interface RenderGitHubArtifactsResult {
+  ok: boolean;
+  username: string;
+  svgPath: string;
+  reportDirectory: string;
+  htmlPath: string;
+  jsonPath: string;
+  fallback: boolean;
+  stats?: Awaited<ReturnType<typeof refreshGitHub>>["stats"];
+  preservedExisting?: boolean;
+  error?: string;
+}
+
+export async function renderGitHubArtifacts(
+  username: string,
+  svgOutputPath: string,
+  reportOutputDirectory: string,
+  options: RenderGitHubArtifactsOptions = {}
+): Promise<RenderGitHubArtifactsResult> {
+  throwIfCancelled(options.signal);
+  const fs = resolveFileSystem(options.fileSystem);
+  const normalizedUsername = resolveRequiredGitHubUsername(username);
+  const resolvedSvgPath = resolveRequiredPath(svgOutputPath, "Output SVG path");
+  const resolvedReportDirectory = resolveRequiredPath(reportOutputDirectory, "Output report directory");
+  const htmlPath = join(resolvedReportDirectory, "buildmarks-report.html");
+  const jsonPath = join(resolvedReportDirectory, "buildmarks-report.json");
+
+  throwIfCancelled(options.signal);
+  await fs.mkdir(dirname(resolvedSvgPath), { recursive: true });
+  throwIfCancelled(options.signal);
+  await fs.mkdir(resolvedReportDirectory, { recursive: true });
+
+  const incremental = options.refreshMode === "incremental" || options.refreshMode === "force-refresh";
+  if (incremental && options.privateLocal) throw new Error("Private-local collection requires full mode");
+  const cachePath = join(resolvedReportDirectory, ".buildmarks-cache.json");
+  const snapshotPath = join(resolvedReportDirectory, "buildmarks-snapshot.json");
+  const paths = [resolvedSvgPath, htmlPath, jsonPath];
+  if (incremental) paths.push(cachePath);
+  if (incremental || options.saveSnapshot) paths.push(snapshotPath);
+  const destinations = { svgPath: resolvedSvgPath, reportDirectory: resolvedReportDirectory, htmlPath, jsonPath };
+  return withOutputLocks(paths, options, async lockedOptions => {
+    try {
+      let report;
+      let stats;
+      const extra: Array<{ path: string; content: string }> = [];
+      if (incremental) {
+        const forceRefresh = options.refreshMode === "force-refresh";
+        let cache = "";
+        if (!forceRefresh) {
+          try {
+            cache = await fs.readFile(cachePath, "utf8", options.signal);
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          }
+        }
+        const result = await refreshGitHub({ ...lockedOptions, username: normalizedUsername, cache, forceRefresh });
+        report = result.report;
+        stats = result.stats;
+        assertSufficientEvidence(profileFromSnapshot(result.snapshot), report.profile);
+        extra.push({ path: cachePath, content: result.cache },
+          { path: snapshotPath, content: JSON.stringify(result.snapshot, null, 2) + "\n" });
+      } else {
+        const { profile, snapshot, scoringOptions } = await collectGitHubRenderInput(normalizedUsername, lockedOptions);
+        report = evaluateSnapshot(snapshot, {
+          ...scoringOptions,
+          ...(options.evaluationPolicy ? { policy: options.evaluationPolicy } : {}),
+          ...(options.projectPolicies ? { projectPolicies: options.projectPolicies } : {})
+        });
+        if (options.saveSnapshot) extra.push({ path: snapshotPath, content: JSON.stringify(snapshot, null, 2) + "\n" });
+        assertSufficientEvidence(profile, report.profile);
+      }
+      await writeTextFilesAsSet([
+        ...extra,
+        { path: resolvedSvgPath, content: renderUserSignalCard(report, lockedOptions) },
+        { path: htmlPath, content: renderStaticReportHtml(report) },
+        { path: jsonPath, content: `${JSON.stringify(report, null, 2)}\n` }
+      ], undefined, lockedOptions);
+      return { ok: true, username: report.profile.username, ...destinations, ...(stats ? { stats } : {}), fallback: false };
+    } catch (error) {
+      const failure = await recoverGitHubOutput(error, {
+        paths,
+        unknownErrorMessage: "unknown GitHub artifact render failure",
+        fallbackLabel: "Fallback artifact",
+        writeFallback: (message, recoveryOptions) => tryWriteTextFilesAsSet([
+          { path: resolvedSvgPath, content: renderFallbackCard(githubRefreshFailureMessage, lockedOptions) },
+          ...fallbackReportOutputs(normalizedUsername, message, htmlPath, jsonPath)
+        ], recoveryOptions)
+      }, lockedOptions);
+      return { ok: false, username: normalizedUsername, ...destinations, ...failure };
+    }
+  });
+}
+
+function resolveRequiredGitHubUsername(username: string): string {
+  const normalizedUsername = username.trim();
+  if (normalizedUsername === "") {
+    throw new Error("GitHub username is required.");
+  }
+  return normalizedUsername;
+}

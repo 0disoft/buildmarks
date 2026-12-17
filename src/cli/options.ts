@@ -27,7 +27,7 @@ type ParsedGitHubCliResult =
   | { ok: false; message: string };
 
 type NumericGitHubOption = Exclude<keyof CommonGitHubCliOptions, "token" | "privateLocal">;
-const numericGitHubOptions = new Map<string, NumericGitHubOption>([
+export const numericGitHubOptions = new Map<string, NumericGitHubOption>([
   ["--max-repositories-scanned", "maxRepositoriesScanned"],
   ["--max-repositories-scored", "maxRepositoriesScored"],
   ["--activity-window-days", "activityWindowDays"],

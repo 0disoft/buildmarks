@@ -1,0 +1,140 @@
+import { readFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { isMissingOptionValue } from "./args.js";
+import { buildGitHubCollectorPolicyFromCli, numericGitHubOptions, parseCommonGitHubCliOptions } from "./options.js";
+import type { RenderCardOptions } from "../renderer/svg.js";
+
+const commands = {
+  init: ["username", "out", "no-workflow"],
+  doctor: ["username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode"],
+  collect: ["username", "out", "token", "private-local"],
+  refresh: ["username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode", "no-history"],
+  evaluate: ["out", "layout", "theme", "policy", "project-policies", "project", "at", "demo"],
+  compare: ["out", "before", "after", "at"],
+  history: ["out", "previous", "store", "policy"],
+  verify: ["out", "report", "policy", "project-policies"]
+};
+
+type Command = keyof typeof commands;
+const switches = new Set(["no-workflow", "private-local", "no-history", "demo"]);
+const fields = ["username", "output", "card", "refresh", "history", "historyDirectory",
+  "policy", "projectPolicies", ...numericGitHubOptions.values()];
+
+function object(value: unknown, allowed: string[]): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      Object.keys(value).some(key => !allowed.includes(key))) {
+    throw new Error("Invalid config fields. Credentials must never be stored in buildmarks.config.json.");
+  }
+  return value as Record<string, unknown>;
+}
+
+async function load(path: string, required: boolean) {
+  let raw: string;
+  try {
+    raw = await readFile(path, "utf8");
+  } catch (error) {
+    if (!required && (error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw error;
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    throw new Error("Invalid JSON in Buildmarks configuration");
+  }
+  const config = object(json, fields);
+  if (config.card !== undefined) {
+    const card = object(config.card, ["layout", "theme"]);
+    if (card.layout !== undefined && !["compact", "detailed"].includes(String(card.layout)) ||
+        card.theme !== undefined && !["auto", "light", "dark"].includes(String(card.theme))) {
+      throw new Error("Invalid card settings");
+    }
+    if (Object.values(card).some(value => typeof value !== "string")) throw new Error("Invalid card settings");
+  }
+  for (const [key, value] of Object.entries(config)) {
+    if (key === "card") continue;
+    if (key === "history") {
+      if (typeof value !== "boolean") throw new Error("history must be a boolean");
+    } else if ([...numericGitHubOptions.values()].some(name => name === key)) {
+      if (!Number.isSafeInteger(value)) throw new Error("Collection limits must be integers");
+    } else if (typeof value !== "string" || !value.trim()) throw new Error("Invalid setting: " + key);
+  }
+  return config;
+}
+
+export async function resolveCommand(args: readonly string[]) {
+  const command = (args[0] === "compare-policies" ? "compare" : args[0]) as Command;
+  if (!Object.hasOwn(commands, command)) throw new Error("Unknown command. Run buildmarks --help.");
+  const allowed = new Set(["config", ...commands[command]]);
+  const live = ["refresh", "collect", "doctor"].includes(command);
+  if (live) for (const flag of numericGitHubOptions.keys()) allowed.add(flag.slice(2));
+  const flags = new Map<string, string>();
+  let positional: string | undefined;
+  for (let i = 1; i < args.length; i++) {
+    const arg = args[i]!;
+    if (!arg.startsWith("-")) {
+      if (positional !== undefined || !arg.trim()) throw new Error("Expected one positional argument");
+      positional = arg;
+      continue;
+    }
+    const key = arg.slice(2);
+    if (!arg.startsWith("--") || !allowed.has(key) || flags.has(key)) {
+      throw new Error("Unsupported or duplicate option. Run buildmarks --help.");
+    }
+    if (switches.has(key)) flags.set(key, "true");
+    else {
+      const value = args[++i];
+      if (isMissingOptionValue(value)) throw new Error("Missing value for " + arg);
+      flags.set(key, value!);
+    }
+  }
+  const configPath = resolve(flags.get("config") ?? "buildmarks.config.json");
+  const root = dirname(configPath);
+  const config = command === "init" ? {} : await load(configPath, flags.has("config"));
+  const accountCommand = live || command === "init";
+  if (accountCommand && positional && flags.has("username")) throw new Error("Specify the username once");
+  const username = (accountCommand ? positional : undefined) ?? flags.get("username") ?? (config.username as string | undefined);
+  if (username && !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(username)) {
+    throw new Error("Expected a GitHub username");
+  }
+  let output = flags.has("out") ? resolve(flags.get("out")!) : resolve(root, (config.output as string | undefined) ?? "out/buildmarks");
+  if (flags.has("demo")) output = join(output, "demo");
+  const store = flags.has("store") ? resolve(flags.get("store")!) :
+    config.historyDirectory ? resolve(root, config.historyDirectory as string) : join(output, "history");
+  const mode = command === "collect" ? "full" : flags.get("mode") ?? config.refresh ?? "full";
+  if (mode !== "full" && mode !== "incremental" && mode !== "force-refresh") throw new Error("Invalid refresh mode");
+  const settings = config.card as RenderCardOptions | undefined;
+  const layout = flags.get("layout") ?? settings?.layout ?? "compact";
+  const theme = flags.get("theme") ?? settings?.theme ?? "auto";
+  if (layout !== "compact" && layout !== "detailed") throw new Error("Invalid card layout");
+  if (theme !== "auto" && theme !== "light" && theme !== "dark") throw new Error("Invalid card theme");
+  const card: RenderCardOptions = { layout, theme };
+  const privateLocal = flags.has("private-local");
+  const token = flags.get("token")?.trim();
+  if (privateLocal && (!token || !flags.has("out") || mode !== "full")) {
+    throw new Error("Private-local collection needs --token, a separate explicit --out and full mode");
+  }
+  const limits: string[] = [];
+  for (const [flag, field] of numericGitHubOptions) {
+    const value = flags.get(flag.slice(2)) ?? config[field];
+    if (value !== undefined) limits.push(flag, String(value));
+  }
+  const parsed = parseCommonGitHubCliOptions(privateLocal ? ["--private-local", ...limits] : limits);
+  if (!parsed.ok) throw new Error(parsed.message);
+  const collector = buildGitHubCollectorPolicyFromCli(parsed.value);
+  const files = new Map<string, string>();
+  for (const [flag, key] of [["policy", "policy"], ["project-policies", "projectPolicies"]] as const) {
+    if (!allowed.has(flag)) continue;
+    if (flags.has(flag)) files.set(flag, resolve(flags.get(flag)!));
+    else if (config[key]) files.set(flag, resolve(root, config[key] as string));
+  }
+  if (flags.has("previous") && flags.has("store")) throw new Error("Choose --previous or --store");
+  if (flags.has("demo") && positional) throw new Error("Choose --demo or a snapshot");
+  if (command === "refresh" && flags.has("store") && flags.has("no-history")) throw new Error("Conflicting history options");
+  const autoHistory = command === "refresh" && !flags.has("no-history") && (config.history === true || flags.has("store"));
+  const snapshot = join(output, "buildmarks-snapshot.json");
+  return { command, configPath, root, flags, files, username, output, store, mode, card, autoHistory, collector,
+    token, privateLocal, snapshot, input: !accountCommand && positional ? resolve(positional) : snapshot } as const;
+}
+
+export type CommandSettings = Awaited<ReturnType<typeof resolveCommand>>;

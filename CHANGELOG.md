@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.6.0 - 2026-12-18
+
+- Add the Node.js 22+ `buildmarks` command for setup, diagnostics, snapshot collection, refresh, offline evaluation, comparison, history and verification.
+- Read shared settings from `buildmarks.config.json` with explicit CLI overrides. Include an offline demo and a manual workflow template.
+- Preserve existing Bun scripts, GitHub Action inputs and library exports.
+
 ## v1.5.0 - 2026-12-18
 
 - Add built-in project policies, per-kind and per-repository overrides and custom weighted areas. Keep the common profile score independent.

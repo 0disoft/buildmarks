@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildmarksVersion, collectGitHubSnapshot, type GitHubCollectorFetch } from "../index.js";
+import { privateLocalPublicCommitWarning } from "../shared/private-local-warning.js";
+import { resolveCommand, type CommandSettings } from "./config.js";
+import { initProject, doctor, checkDestinations, readPolicies } from "./setup.js";
+import { isMainModule } from "./main.js";
+import { renderGitHubArtifacts } from "./github-artifacts.js";
+import { runOffline } from "./offline-command.js";
+import { writeTextFilesAsSet } from "./write-output.js";
+
+const help = `Buildmarks ${buildmarksVersion}
+Usage: buildmarks <command> [options]
+
+  init [username]       Create config and workflow example [--no-workflow]
+  doctor                Check settings, paths, policies and API budget offline
+  collect [username]    Save a GitHub snapshot only
+  refresh [username]    Generate snapshot, profile card and HTML/JSON reports
+  evaluate [snapshot]   Evaluate offline [--demo] [--project id] [--at ISO]
+  compare [snapshot]    Compare policies [--before file] --after file [--at ISO]
+  history [snapshot]    Track changes [--previous file | --store directory]
+  verify [snapshot]     Replay and verify [--report file]
+
+Settings: --config file, --out directory, --policy file, --project-policies file
+Card: --layout compact|detailed, --theme auto|dark|light
+Collection: --token value, --private-local, --max-api-requests N,
+  --max-repositories-scanned N, --max-repositories-scored N, --activity-window-days N
+Refresh: --mode full|incremental|force-refresh, --store directory, --no-history
+Defaults: buildmarks.config.json in the working directory, output in out/buildmarks.`;
+
+function historyArgs(settings: CommandSettings) {
+  const previous = settings.flags.get("previous");
+  return previous ? ["--previous", previous] : ["--store", settings.store];
+}
+
+async function live(settings: CommandSettings, fetcher?: GitHubCollectorFetch) {
+  const { username, output, collector, token, privateLocal, snapshot, command } = settings;
+  if (!username) throw new Error("Specify a GitHub username or run buildmarks init <username>");
+  const options = { policy: collector, privateLocal, ...(token ? { token } : {}), ...(fetcher ? { fetcher } : {}) };
+  if (privateLocal) console.error(privateLocalPublicCommitWarning);
+  if (command === "collect") {
+    const result = await collectGitHubSnapshot({ ...options, username });
+    await mkdir(output, { recursive: true });
+    await writeTextFilesAsSet([{ path: snapshot, content: JSON.stringify(result, null, 2) + "\n" }]);
+    return snapshot;
+  }
+  const policies = await readPolicies(settings);
+  const result = await renderGitHubArtifacts(username, join(output, "buildmarks.svg"), output, {
+    ...options, ...settings.card, saveSnapshot: true, refreshMode: settings.mode,
+    ...(policies.policy ? { evaluationPolicy: policies.policy } : {}),
+    ...(policies.projectPolicies ? { projectPolicies: policies.projectPolicies } : {})
+  });
+  if (!result.ok) throw new Error(result.error ?? "Refresh failed");
+  const lines = [result.svgPath, result.htmlPath, result.jsonPath, snapshot];
+  if (result.stats) lines.push(JSON.stringify(result.stats));
+  if (settings.autoHistory) {
+    const policy = settings.files.get("policy");
+    try {
+      lines.push(await runOffline(["history", snapshot, "--out", output, ...historyArgs(settings),
+        ...(policy ? ["--policy", policy] : [])]));
+    } catch (error) {
+      throw new Error("Report saved, but history failed: " + (error as Error).message);
+    }
+  }
+  return lines.join("\n");
+}
+
+export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCollectorFetch): Promise<string> {
+  if (!args.length || args.includes("--help") || args[0] === "help" || args[0] === "-h") return help;
+  if (args[0] === "--version" || args[0] === "-v") return buildmarksVersion;
+  if (!process.versions.bun && Number(process.versions.node.split(".")[0]) < 22) {
+    throw new Error("Buildmarks CLI requires Node.js 22 or later");
+  }
+  const settings = await resolveCommand(args);
+  const { command, output, flags, files } = settings;
+  if (command === "init") return initProject(settings);
+  if (command !== "verify") await checkDestinations(settings);
+  if (command === "doctor") return doctor(settings);
+  if (command === "collect" || command === "refresh") return live(settings, fetcher);
+
+  const demo = flags.has("demo");
+  const input = demo ? fileURLToPath(new URL("../../fixtures/example-public-profile.json", import.meta.url)) : settings.input;
+  const offline = [command === "compare" ? "compare-policies" : command, input];
+  if (command === "verify") offline.push("--report", flags.get("report") ?? join(output, "buildmarks-report.json"));
+  else offline.push("--out", output);
+  if (command === "history") offline.push(...historyArgs(settings));
+  for (const [key, path] of files) offline.push("--" + key, path);
+  for (const key of ["before", "after", "at", "project"]) {
+    const value = flags.get(key);
+    if (value) offline.push("--" + key, value);
+  }
+  return runOffline(offline, settings.card, demo, flags.has("out"));
+}
+
+if (isMainModule(import.meta.url)) {
+  runBuildmarks(process.argv.slice(2)).then(console.log).catch(error => {
+    const message = error instanceof Error ? error.message : "Command failed";
+    const tokenIndex = process.argv.indexOf("--token");
+    const token = tokenIndex < 0 ? undefined : process.argv[tokenIndex + 1]?.trim();
+    console.error(token ? message.replaceAll(token, "[redacted]") : message);
+    process.exitCode = 1;
+  });
+}

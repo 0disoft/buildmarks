@@ -1,12 +1,12 @@
 # npm Packaging
 
-Buildmarks is published to npm as a library. For a profile README that only needs generated artifacts, `0disoft/buildmarks@v0` remains the supported path.
+Buildmarks is published to npm as a library and CLI. For a profile README that only needs generated artifacts, `0disoft/buildmarks@v0` remains the supported path.
 
 ## Current Status
 
 - npm package name: `buildmarks`
-- Current package version: `1.5.0`
-- Do not add a package `bin` entry yet.
+- Current package version: `1.6.0`
+- CLI entry point: `dist/cli/buildmarks.js` (installed as `buildmarks`).
 - Export the library from `dist/index.js` with TypeScript declarations at `dist/index.d.ts`.
 - Keep the package contents dry-run checkable with `npm pack --dry-run`.
 - Ship the static report schema at `schemas/buildmarks-report-v2.schema.json`.
@@ -24,28 +24,9 @@ Configure the npm package Trusted Publisher connection with:
 - Environment name: `npm`
 - Allowed actions: `npm publish`
 
-## Why There Is No CLI Bin Yet
+## CLI
 
-GitHub Actions already covers the simplest job: refresh a checked-in card and report without running a service. The npm package is for library and source consumers, but command names and CLI compatibility are not stable enough to promise a `bin` contract yet.
-
-The CLI can still be run from source with Bun:
-
-```bash
-bun src/cli/render-card.ts fixtures/example-public-profile.json out/example-card.svg
-```
-
-The bundled offline entry point is `node dist/cli/offline.js`. It supports `evaluate`, `compare-policies`, `history` and `verify`. See [offline replay](offline-replay.md).
-
-## Future CLI Criteria
-
-Before adding `bin` commands, Buildmarks should define:
-
-- `bin` command names
-- supported runtime versions
-- CLI argument compatibility policy
-- release and tag workflow for CLI changes
-
-Until those decisions are made, `npx buildmarks` and `bunx buildmarks` are not official adoption paths.
+Use `npx buildmarks@1.6.0 evaluate --demo` or `bunx buildmarks@1.6.0 evaluate --demo` with Node.js 22+ installed. See [CLI reference](cli.md). Existing Bun scripts and Action inputs retain their original arguments. The package includes the example fixture used by the CLI.
 
 ## Package Contents Dry Run
 

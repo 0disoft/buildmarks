@@ -52,7 +52,7 @@ Browse [all 30 personas and Balanced Builder](docs/personas.md), or read [the ca
 
 ## Status
 
-This checkout targets Buildmarks 1.5.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
+This checkout targets Buildmarks 1.6.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
 
 The intended license is 0BSD so the scoring rules, renderer, and self-host path can stay easy to reuse.
 
@@ -147,11 +147,20 @@ These routes are not implemented yet. The current implementation supports local 
 
 Buildmarks v0 is packaged as a public OSS core and GitHub Action artifact generator. Package and Action metadata point to the GitHub repository at `https://github.com/0disoft/buildmarks` while `buildmarks.xyz` remains candidate-only.
 
-The primary v0 adoption path is backend-free profile README generation: `assets/buildmarks.svg`, `assets/buildmarks-report/buildmarks-report.html`, and `assets/buildmarks-report/buildmarks-report.json`. The composite action generates artifacts only; caller workflows own checkout, `contents: write`, commit, and push behavior.
+The GitHub Action supports backend-free profile README generation: `assets/buildmarks.svg`, `assets/buildmarks-report/buildmarks-report.html`, and `assets/buildmarks-report/buildmarks-report.json`. The composite action generates artifacts only; caller workflows own checkout, `contents: write`, commit, and push behavior.
 
 Release history is tracked in [CHANGELOG.md](CHANGELOG.md). The public Action channel is `0disoft/buildmarks@v0`. To pin the previous release, use `0disoft/buildmarks@v0.6.0` or npm package version `0.6.0`.
 
-Buildmarks is published to npm as `buildmarks`, but the package has no `bin` entry yet. The recommended v0 adoption path is still the `0disoft/buildmarks@v0` GitHub Action. The npm package and dry-run package contents contract are documented in [docs/npm-packaging.md](docs/npm-packaging.md). npm releases are published from `.github/workflows/release.yml` through npm Trusted Publisher OIDC when a `vX.Y.Z` tag matches `package.json`.
+Buildmarks is published to npm as `buildmarks`. Version 1.6 adds the `buildmarks` CLI for Node.js 22+. Try the bundled example without a token or GitHub requests, then initialize your own project.
+
+```sh
+npx buildmarks@1.6.0 evaluate --demo
+npx buildmarks@1.6.0 init YOUR_USERNAME
+npx buildmarks@1.6.0 doctor
+npx buildmarks@1.6.0 refresh
+```
+
+Open `out/buildmarks/demo/buildmarks-report.html` for the example. Live results go in `out/buildmarks`. Flags override `buildmarks.config.json` and built-in defaults. Keep tokens out of the config. See [CLI commands and settings](docs/cli.md) for policies, history and the manual workflow example.  The npm package and dry-run package contents contract are documented in [docs/npm-packaging.md](docs/npm-packaging.md). npm releases are published from `.github/workflows/release.yml` through npm Trusted Publisher OIDC when a `vX.Y.Z` tag matches `package.json`.
 
 ## Repository Shape
 

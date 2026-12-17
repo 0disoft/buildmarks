@@ -1,6 +1,6 @@
 {
   "name": "buildmarks",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "GitHub profile cards showing how public projects are maintained, documented, and shipped.",
   "license": "0BSD",
   "keywords": [
@@ -23,6 +23,7 @@
   },
   "type": "module",
   "types": "./dist/index.d.ts",
+  "bin": { "buildmarks": "dist/cli/buildmarks.js" },
   "exports": {
     "./legacy": {
       "types": "./dist/legacy.d.ts",
@@ -57,7 +58,7 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "typecheck:nodenext": "tsc -p tests/package-nodenext/tsconfig.json --noEmit",
-    "build": "bun build src/index.ts src/legacy.ts src/cli/migrate.ts src/cli/offline.ts src/cli/render-card.ts src/cli/render-github-artifacts.ts src/cli/render-github-card.ts src/cli/render-github-report.ts src/cli/render-gaps-card.ts src/cli/render-repo-card.ts src/cli/render-report.ts --root ./src --outdir dist --target node",
+    "build": "bun build src/index.ts src/legacy.ts src/cli/buildmarks.ts src/cli/migrate.ts src/cli/offline.ts src/cli/render-card.ts src/cli/render-github-artifacts.ts src/cli/render-github-card.ts src/cli/render-github-report.ts src/cli/render-gaps-card.ts src/cli/render-repo-card.ts src/cli/render-report.ts --root ./src --outdir dist --target node",
     "build:types": "tsc -p tsconfig.build.json --emitDeclarationOnly",
     "build:card": "bun src/cli/render-card.ts fixtures/example-public-profile.json out/example-card.svg",
     "build:gaps-card": "bun src/cli/render-gaps-card.ts fixtures/example-public-profile.json out/example-gaps-card.svg",

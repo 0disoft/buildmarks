@@ -203,3 +203,25 @@ test("artifact refresh recovers corrupt cache and preserves the last complete se
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("CLI collects only a snapshot, then refreshes reports and optional history in both modes", async () => {
+  const { runBuildmarks } = await import("../src/cli/buildmarks");
+  const { options } = github(2);
+  const root = await mkdtemp(join(tmpdir(), "buildmarks-live-"));
+  try {
+    const config = join(root, "settings.json");
+    const output = join(root, "artifacts");
+    await writeFile(config, JSON.stringify({ username: "sample", output: "artifacts", history: true, refresh: "incremental" }));
+    const run = (...args: string[]) => runBuildmarks([...args, "--config", config], options.fetcher);
+    await run("collect");
+    expect(await Bun.file(join(output, "buildmarks-snapshot.json")).exists()).toBe(true);
+    expect(await Bun.file(join(output, "buildmarks.svg")).exists()).toBe(false);
+    expect(await run("refresh")).toContain("buildmarks-history.html");
+    expect(await Bun.file(join(output, ".buildmarks-cache.json")).exists()).toBe(true);
+    expect(await run("verify")).toContain("Verified");
+    expect(await run("refresh", "--mode", "full", "--no-history")).not.toContain("history.html");
+    expect(await run("verify")).toContain("Verified");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

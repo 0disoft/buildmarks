@@ -72,7 +72,7 @@ describe("profile README workflow example", () => {
     const sharedVersion = await readFile("src/shared/version.ts", "utf8");
 
     expect(metadata.license).toBe("0BSD");
-    expect(metadata.version).toBe("1.5.0");
+    expect(metadata.version).toBe("1.6.0");
     expect(sharedVersion).toContain(`buildmarksVersion = "${metadata.version}"`);
     expect(metadata.types).toBe("./dist/index.d.ts");
     expect(metadata.exports).toEqual({
@@ -124,7 +124,7 @@ describe("profile README workflow example", () => {
     expect(metadata.devDependencies?.["@types/bun"]).toBeDefined();
     expect(metadata.devDependencies?.typescript).toBeDefined();
     expect(metadata.files).toContain("CHANGELOG.md");
-    expect(metadata.bin).toBeUndefined();
+    expect(metadata.bin).toEqual({ buildmarks: "dist/cli/buildmarks.js" });
   });
 
   test("keeps the changelog as the release source of truth", async () => {
@@ -195,7 +195,7 @@ describe("profile README workflow example", () => {
     expect(readme).toContain("The CI workflow is read-only");
   });
 
-  test("documents npm publishing while preserving the no-bin CLI boundary", async () => {
+  test("documents npm publishing while checking the CLI entry point", async () => {
     const readme = await readFile("README.md", "utf8");
     const npmPackaging = await readFile("docs/npm-packaging.md", "utf8");
     const releaseWorkflow = await readFile(".github/workflows/release.yml", "utf8");
@@ -203,22 +203,22 @@ describe("profile README workflow example", () => {
 
     expect(readme).toContain("[docs/npm-packaging.md](docs/npm-packaging.md)");
     expect(readme).toContain("Buildmarks is published to npm as `buildmarks`");
-    expect(readme).toContain("the package has no `bin` entry yet");
+    expect(readme).toContain("the `buildmarks` CLI");
     expect(readme).toContain(".github/workflows/release.yml");
     expect(readme).toContain("Trusted Publisher OIDC");
     expect(readme).toContain("npm pack --dry-run");
     expect(npmPackaging).toContain("Buildmarks is published to npm as a library");
     expect(npmPackaging).toContain("npm package name: `buildmarks`");
-    expect(npmPackaging).toContain("Current package version: `1.5.0`");
+    expect(npmPackaging).toContain("Current package version: `1.6.0`");
     expect(npmPackaging).toContain("Workflow filename: `release.yml`");
     expect(npmPackaging).toContain("Environment name: `npm`");
     expect(npmPackaging).toContain("Allowed actions: `npm publish`");
     expect(npmPackaging).toContain("Export the library from `dist/index.js`");
-    expect(npmPackaging).toContain("Do not add a package `bin` entry yet");
+    expect(npmPackaging).toContain("CLI entry point: `dist/cli/buildmarks.js`");
     expect(npmPackaging).toContain("npm pack --dry-run");
     expect(npmPackaging).toContain("Generated `dist/` is created during `prepack`");
     expect(npmPackaging).toContain("Generated `out/` demo artifacts are intentionally excluded");
-    expect(npmPackaging).toContain("not official adoption paths");
+    expect(npmPackaging).toContain("npx buildmarks");
     expect(releaseWorkflow).toContain("name: Release");
     expect(releaseWorkflow).toContain('      - "v[0-9]*.[0-9]*.[0-9]*"');
     expect(releaseWorkflow).toContain("id-token: write");
