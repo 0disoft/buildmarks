@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.19.0 - 2026-12-18
+
+- Collect public repositories across user accounts, organizations and explicit project lists with separate owner and workspace budgets.
+- Group project checks by repository kind and policy. Export coverage, maintenance candidates and suggested actions to offline reports.
+- Archive references to ordinary GitHub snapshots and report changes in sample membership separately.
+
 ## v1.18.0 - 2026-12-18
 
 - Share profile collection settings and execution between the CLI and composite Action.

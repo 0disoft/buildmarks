@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "name",
+    "requests",
+    "sources",
+    "membership",
+    "groups",
+    "projects",
+    "missing",
+    "recommendations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "buildmarks-workspace-report/v1"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "requests": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "owner",
+          "requests",
+          "failures",
+          "status"
+        ],
+        "properties": {
+          "owner": {
+            "type": "string",
+            "minLength": 1
+          },
+          "requests": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failures": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "partial",
+              "failed",
+              "budget"
+            ]
+          },
+          "collectedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "membership": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "added": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^github:[1-9][0-9]*$"
+          }
+        },
+        "noLongerObserved": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^github:[1-9][0-9]*$"
+          }
+        },
+        "retained": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "policy",
+          "hash",
+          "projects",
+          "met",
+          "checked",
+          "unavailable",
+          "checks",
+          "ratio"
+        ]
+      }
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "policy",
+          "policyHash",
+          "score",
+          "projectScore",
+          "inactiveDays",
+          "maintenanceCandidate",
+          "gaps",
+          "unavailable"
+        ]
+      }
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "criterion",
+          "count"
+        ]
+      }
+    },
+    "recommendations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "action",
+          "label",
+          "effort",
+          "count"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}

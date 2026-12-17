@@ -134,6 +134,43 @@ export async function collectPublicWithPlan(
   } finally { client.dispose(); }
 }
 
+export async function collectWorkspaceOwner(username: string, options: CollectPublicGitHubProfileOptions,
+  source: "user" | "organization" | "explicit", names: string[], excluded: Set<string>, seen: Set<string>) {
+  const context = prepareGitHubCollection(username, options, "public-only");
+  const { client, policy } = context;
+  const repos = new Map<string, GitHubRepositoryResponse>();
+  let missing = 0;
+  function add(repo: GitHubRepositoryResponse) {
+    const name = repo.name.toLowerCase();
+    if (repo.private || !repo.githubId || repo.owner.login.toLowerCase() !== username ||
+        !isRepositoryCollectionCandidate(repo) || excluded.has(username + "/" + name)) return false;
+    if (!seen.has(repo.githubId)) repos.set(repo.githubId, repo);
+    return true;
+  }
+  try {
+    if (source !== "explicit") {
+      const listed = await client.listUserRepositories(username, policy.limits.maxRepositoriesScannedPerProfile, source === "organization");
+      for (const repo of listed) add(repo);
+    }
+    for (const name of names) {
+      if ([...repos.values()].some(repo => repo.name.toLowerCase() === name)) continue;
+      try {
+        const repo = asRepositoryResponse(await client.fetchJson("/repos/" + username + "/" + encodeURIComponent(name)));
+        if (repo.name.toLowerCase() !== name || !add(repo)) missing++;
+      } catch {
+        missing++;
+      }
+    }
+    const batch = await collectRepositoryBatch(client, [...repos.values()], policy);
+    const profile = buildCollectedProfile(context, repos.size, batch, batch.repositories);
+    // Workspace maintenance reports include older projects too.
+    delete profile.activityWindowDays;
+    return { profile, missing };
+  } finally {
+    client.dispose();
+  }
+}
+
 function prepareGitHubCollection(
   username: string, options: CollectPublicGitHubProfileOptions, mode: "public-only" | "private-local"
 ) {
@@ -300,7 +337,7 @@ class GitHubRestClient {
     }
   }
 
-  async listUserRepositories(username: string, limit: number): Promise<GitHubRepositoryResponse[]> {
+  async listUserRepositories(username: string, limit: number, organization = false): Promise<GitHubRepositoryResponse[]> {
     const repositories: GitHubRepositoryResponse[] = [];
     const index = createRepositoryIndex<GitHubRepositoryResponse>();
     let page = 1;
@@ -308,7 +345,7 @@ class GitHubRestClient {
 
     while (repositories.length < limit) {
       const pageRepositories = await this.fetchJson<unknown>(
-        `/users/${encodeURIComponent(username)}/repos?type=owner&sort=pushed&direction=desc&per_page=${perPage}&page=${page}`
+        `/${organization ? "orgs" : "users"}/${encodeURIComponent(username)}/repos?type=${organization ? "public" : "owner"}&sort=pushed&direction=desc&per_page=${perPage}&page=${page}`
       );
 
       if (!Array.isArray(pageRepositories)) {

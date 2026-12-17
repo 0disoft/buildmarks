@@ -2,6 +2,7 @@
 import { planImprovements, reviewImprovements, type ImprovementPlan, type PlanOptions } from "../evaluation/plan.js";
 import { assertInputNotReplaced } from "./input-output.js";
 import { reviewCommits, reviewSummary } from "./review.js";
+import { runWorkspace } from "./workspace.js";
 import { runPolicy } from "./policy-command.js";
 import { planRefresh } from "../collector/refresh.js";
 import { mkdir, readFile } from "node:fs/promises";
@@ -20,6 +21,7 @@ import { writeTextFilesAsSet } from "./write-output.js";
 const help = `Buildmarks ${buildmarksVersion}
 Usage: buildmarks <command> [options]
 
+  workspace             init | refresh | report [--config file] [--out directory]
   policy                list | init --preset id | validate | explain --repo id | diff old.json new.json
   init [username]       Create config and workflow example [--no-workflow]
   plan [username]       Estimate requests from trusted local cache without GitHub access
@@ -92,6 +94,7 @@ export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCol
   if (!process.versions.bun && Number(process.versions.node.split(".")[0]) < 22) {
     throw new Error("Buildmarks CLI requires Node.js 22 or later");
   }
+  if (args[0] === "workspace") return runWorkspace(args.slice(1), fetcher);
   if (args[0] === "policy") return runPolicy(args.slice(1));
   const settings = await resolveCommand(args);
   const { command, output, flags, files } = settings;
