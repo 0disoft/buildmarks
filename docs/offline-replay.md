@@ -58,7 +58,7 @@ Validate comparison JSON with `schemas/buildmarks-comparison-v1.schema.json`. Re
 | JSON status | Meaning | CLI exit |
 | --- | --- | --- |
 | verified | Same engine replay matched | 0 |
-| equivalent | A 1.6.0, 1.7.0, 1.8.0 or 1.9.0 report matched replay projected to its original format | 0 |
+| equivalent | A supported 1.6.0 through 1.12.0 report matched replay projected to its original format | 0 |
 | integrity-only | Hashes matched but the engine version has no approved replay path | 1 |
 | incompatible | Unsupported report schema or methodology | 1 |
 | mismatch | Missing record, invalid data, differing inputs, policies or results | 1 |
@@ -70,3 +70,9 @@ The CLI prints JSON to stdout on success and stderr on failure. Hashes alone can
 Profile, repository and project assessments can include `measurement` in report v2. Earlier reports can omit it. `observedWeight` measures the fraction of applicable area weight contributing to the score. `excludedWeight` covers applicable areas with no score, listed in `missingDimensions`. Both shares are zero if no area applies. A measured zero contributes its full weight.
 
 For example, a 75% area scoring 100 and an unavailable 25% area yield 100 points with 75% observed weight. The measurement status is provisional. An area can contribute while some checks are missing, so also inspect criterion coverage. The original profile result status is unchanged. A null score always has unavailable measurement status.
+
+## Historical replay fixtures
+
+The compatibility table in `src/evaluation/compatibility.ts` allows explicit engine versions under report v2 and methodology 3.0.0. Delivery observations start in 1.11.0, activity summaries in 1.12.0 and measurement states in 1.13.0. Strict verification continues to require the same engine.
+
+`tests/replay-golden.json` records the original reproduction metadata from each listed commit. Each engine ran `importLegacyProfile` on the first repository of its public example, fixed the snapshot ID to `compatibility`, then called `replaySnapshot` with defaults. Keep these historical hashes fixed when updating current logic.

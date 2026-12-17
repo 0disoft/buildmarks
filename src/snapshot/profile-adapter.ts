@@ -1,3 +1,4 @@
+import { validateDeliveryReport } from "./delivery-validation.js";
 import { parseProfileInput } from "../cli/profile-input.js";
 import { validatePrivateRepositoryDisclosure } from "../scoring/private-disclosure.js";
 import { repositoryObservationKeys, type ProfileInput, type RepositoryObservationKey } from "../shared/types.js";
@@ -76,6 +77,7 @@ export function profileFromSnapshot(snapshot: ObservationSnapshot): ProfileInput
     }
     return record;
   });
+  if (snapshot.delivery !== undefined) validateDeliveryReport(snapshot.delivery, snapshot);
   const input = parseProfileInput({ ...snapshot, repositories, generatedAt: snapshot.collectedAt ?? undefined,
     activityAggregatesDeferred: deferred });
   if (input.repositories.length !== repositories.length) throw new Error("Duplicate repository identity");

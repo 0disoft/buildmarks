@@ -1,3 +1,4 @@
+export type { ObservationStatus, MeasurementState } from "./collector/measurement.js";
 export type { ActivitySummary } from "./collector/activity.js";
 export type { CollectionLevel, DeliveryReport, DeliveryRecord } from "./collector/delivery.js";
 export { exportReport, type ReportMode } from "./evaluation/export.js";

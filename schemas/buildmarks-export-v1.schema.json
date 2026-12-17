@@ -24,6 +24,22 @@
               "ci": { "type": ["object", "null"], "required": ["recentCompletedRuns", "successfulRuns", "failedRuns", "excludedRuns", "latestConclusion", "repeatedFailures"] },
               "releases": { "type": ["object", "null"], "required": ["stable", "prereleases", "latestStableAt", "intervalsDays", "hasNotes", "hasAssets", "sampleLimited"] },
               "changelogMatch": { "type": ["boolean", "null"] },
+              "measurements": {
+                "type": "object",
+                "required": ["ci", "releases", "changelog", "collaboration", "activity"],
+                "propertyNames": { "enum": ["ci", "releases", "changelog", "collaboration", "activity"] },
+                "additionalProperties": {
+                  "type": "object",
+                  "required": ["state", "sampleSize", "lastSuccessAt", "retryable"],
+                  "properties": {
+                    "state": { "enum": ["observed", "empty", "partial", "budget-exhausted", "rate-limited", "not-applicable", "unavailable"] },
+                    "sampleSize": { "type": ["integer", "null"], "minimum": 0 },
+                    "lastSuccessAt": { "type": ["string", "null"], "format": "date-time" },
+                    "retryable": { "type": "boolean" }
+                  },
+                  "additionalProperties": false
+                }
+              },
               "activity": {
                 "type": ["object", "null"],
                 "required": ["windowDays", "sampledItems", "sampleLimited", "excluded", "issues", "pulls"],

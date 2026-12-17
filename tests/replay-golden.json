@@ -1,0 +1,234 @@
+{
+  "snapshot": {
+    "username": "example-builder",
+    "activityWindowDays": 365,
+    "schemaVersion": "buildmarks-snapshot/v1",
+    "snapshotId": "compatibility",
+    "collectedAt": "2026-05-28T00:00:00.000Z",
+    "repositories": [
+      {
+        "owner": "example-builder",
+        "name": "usable-toolkit",
+        "isFork": false,
+        "isArchived": false,
+        "stars": 128,
+        "forks": 18,
+        "url": "https://github.com/example-builder/usable-toolkit",
+        "id": "local:[\"example-builder\",\"usable-toolkit\"]",
+        "observations": {
+          "readme": {
+            "state": "observed",
+            "value": true,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "license": {
+            "state": "observed",
+            "value": true,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "usageGuide": {
+            "state": "observed",
+            "value": true,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "ci": {
+            "state": "observed",
+            "value": true,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "tests": {
+            "state": "observed",
+            "value": true,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "changelog": {
+            "state": "observed",
+            "value": true,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "contributing": {
+            "state": "observed",
+            "value": true,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "codeOfConduct": {
+            "state": "observed",
+            "value": false,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "securityPolicy": {
+            "state": "observed",
+            "value": true,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "releases": {
+            "state": "unavailable",
+            "reason": "Release or tag only; recollect to distinguish"
+          },
+          "demoOrDocs": {
+            "state": "observed",
+            "value": true,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "packageArtifact": {
+            "state": "observed",
+            "value": true,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "codebaseShape": {
+            "state": "observed",
+            "value": {
+              "sourceFileCount": 42,
+              "testFileCount": 8,
+              "exampleFileCount": 3,
+              "medianSourceFileBytes": 3600,
+              "p90SourceFileBytes": 14000,
+              "oversizedSourceFileCount": 1,
+              "testToSourceRatio": 0.19
+            },
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "createdAt": {
+            "state": "observed",
+            "value": "2024-04-12T09:00:00.000Z",
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "pushedAt": {
+            "state": "observed",
+            "value": "2026-04-20T10:00:00.000Z",
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "tags": {
+            "state": "unavailable",
+            "reason": "Tags not recorded separately"
+          },
+          "issueResponseCount": {
+            "state": "observed",
+            "value": 14,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "pullRequestReviewCount": {
+            "state": "observed",
+            "value": 6,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          },
+          "externalContributorCount": {
+            "state": "observed",
+            "value": 5,
+            "sourceId": "legacy",
+            "observedAt": "2026-05-28T00:00:00.000Z"
+          }
+        }
+      }
+    ]
+  },
+  "records": [
+    {
+      "commit": "212b912",
+      "reproduction": {
+        "engineVersion": "1.6.0",
+        "evaluatedAt": "2026-05-28T00:00:00.000Z",
+        "includeTrace": true,
+        "maxRepositories": 12,
+        "snapshotHash": "sha256:ad3f6fcc5042770fa5d458c7a72dd7a8bc9f7f99ddb5c3764be5a9096db2a19b",
+        "policyHash": "sha256:6216852693a2de3e38095b62604bb34de6a8903d306851918f51dac29b33c0b5",
+        "projectPoliciesHash": "sha256:52d852236d909caf8c7c27a6219269128a2d1a4a3280e3906f02b9dd9b99ad63",
+        "resultHash": "sha256:66f09784f256ea6b8edb9579a03a2a87770b25b34e545fcef416e88abdea9527"
+      }
+    },
+    {
+      "commit": "0a34253",
+      "reproduction": {
+        "engineVersion": "1.7.0",
+        "evaluatedAt": "2026-05-28T00:00:00.000Z",
+        "includeTrace": true,
+        "maxRepositories": 12,
+        "snapshotHash": "sha256:ad3f6fcc5042770fa5d458c7a72dd7a8bc9f7f99ddb5c3764be5a9096db2a19b",
+        "policyHash": "sha256:6216852693a2de3e38095b62604bb34de6a8903d306851918f51dac29b33c0b5",
+        "projectPoliciesHash": "sha256:52d852236d909caf8c7c27a6219269128a2d1a4a3280e3906f02b9dd9b99ad63",
+        "resultHash": "sha256:6960d8a77d2c10153835e0cd993a198240708c6ef644dc83f4714272f06c9e67"
+      }
+    },
+    {
+      "commit": "b4584f8",
+      "reproduction": {
+        "engineVersion": "1.8.0",
+        "evaluatedAt": "2026-05-28T00:00:00.000Z",
+        "includeTrace": true,
+        "maxRepositories": 12,
+        "snapshotHash": "sha256:ad3f6fcc5042770fa5d458c7a72dd7a8bc9f7f99ddb5c3764be5a9096db2a19b",
+        "policyHash": "sha256:6216852693a2de3e38095b62604bb34de6a8903d306851918f51dac29b33c0b5",
+        "projectPoliciesHash": "sha256:52d852236d909caf8c7c27a6219269128a2d1a4a3280e3906f02b9dd9b99ad63",
+        "resultHash": "sha256:de151ff1c2c63880feb8c14c1e1eb98dc504dc7bcc8c818f1e3424136dd86a17"
+      }
+    },
+    {
+      "commit": "35459ec",
+      "reproduction": {
+        "engineVersion": "1.9.0",
+        "evaluatedAt": "2026-05-28T00:00:00.000Z",
+        "includeTrace": true,
+        "maxRepositories": 12,
+        "snapshotHash": "sha256:ad3f6fcc5042770fa5d458c7a72dd7a8bc9f7f99ddb5c3764be5a9096db2a19b",
+        "policyHash": "sha256:6216852693a2de3e38095b62604bb34de6a8903d306851918f51dac29b33c0b5",
+        "projectPoliciesHash": "sha256:52d852236d909caf8c7c27a6219269128a2d1a4a3280e3906f02b9dd9b99ad63",
+        "resultHash": "sha256:b10b3dc9731351d860ac08181c185d8d39e395fc912ff0f7304db47a675ed9ea"
+      }
+    },
+    {
+      "commit": "5f26683",
+      "reproduction": {
+        "engineVersion": "1.10.0",
+        "evaluatedAt": "2026-05-28T00:00:00.000Z",
+        "includeTrace": true,
+        "maxRepositories": 12,
+        "snapshotHash": "sha256:ad3f6fcc5042770fa5d458c7a72dd7a8bc9f7f99ddb5c3764be5a9096db2a19b",
+        "policyHash": "sha256:6216852693a2de3e38095b62604bb34de6a8903d306851918f51dac29b33c0b5",
+        "projectPoliciesHash": "sha256:52d852236d909caf8c7c27a6219269128a2d1a4a3280e3906f02b9dd9b99ad63",
+        "resultHash": "sha256:2da8594f560968004e17af40fb0b70ab91aea3bc09c3aedacb854449dae5e045"
+      }
+    },
+    {
+      "commit": "4681e4f",
+      "reproduction": {
+        "engineVersion": "1.11.0",
+        "evaluatedAt": "2026-05-28T00:00:00.000Z",
+        "includeTrace": true,
+        "maxRepositories": 12,
+        "snapshotHash": "sha256:ad3f6fcc5042770fa5d458c7a72dd7a8bc9f7f99ddb5c3764be5a9096db2a19b",
+        "policyHash": "sha256:6216852693a2de3e38095b62604bb34de6a8903d306851918f51dac29b33c0b5",
+        "projectPoliciesHash": "sha256:52d852236d909caf8c7c27a6219269128a2d1a4a3280e3906f02b9dd9b99ad63",
+        "resultHash": "sha256:232117eb62bed55c263e32efc8839f2047c1c3db152fb70b2c254c57a23c17bf"
+      }
+    },
+    {
+      "commit": "bccd0c0",
+      "reproduction": {
+        "engineVersion": "1.12.0",
+        "evaluatedAt": "2026-05-28T00:00:00.000Z",
+        "includeTrace": true,
+        "maxRepositories": 12,
+        "snapshotHash": "sha256:ad3f6fcc5042770fa5d458c7a72dd7a8bc9f7f99ddb5c3764be5a9096db2a19b",
+        "policyHash": "sha256:6216852693a2de3e38095b62604bb34de6a8903d306851918f51dac29b33c0b5",
+        "projectPoliciesHash": "sha256:52d852236d909caf8c7c27a6219269128a2d1a4a3280e3906f02b9dd9b99ad63",
+        "resultHash": "sha256:385672da926f3525693c344e5f23ad8c2fb32fb6fb71d764eea0a07ba5e2e9d5"
+      }
+    }
+  ]
+}

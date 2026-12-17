@@ -1,3 +1,4 @@
+import { deliveryMeasurements } from "./measurement.js";
 import { collectActivity, type ActivitySummary } from "./activity.js";
 import type { CollectedGitHubRepository } from "../shared/types.js";
 import { GitHubCollectorError } from "./github-errors.js";
@@ -39,7 +40,9 @@ function releases(value: unknown, now: number, limit: number) {
   const published = items.filter(item => item.draft !== true).map(item => {
     if (typeof item.prerelease !== "boolean" || typeof item.draft !== "boolean" || !Array.isArray(item.assets) ||
         typeof item.tag_name !== "string") throw new Error("Invalid release");
-    return { time: timestamp(item.published_at), preview: item.prerelease, tag: item.tag_name,
+    const time = timestamp(item.published_at);
+    if (time > now) throw new Error("Future release");
+    return { time, preview: item.prerelease, tag: item.tag_name,
       notes: typeof item.body === "string" && !!item.body.trim(), assets: item.assets.length > 0 };
   }).sort((a, b) => b.time - a.time);
   const stable = published.filter(item => !item.preview);
@@ -52,6 +55,7 @@ function releases(value: unknown, now: number, limit: number) {
 }
 
 export interface DeliveryRecord {
+  measurements?: ReturnType<typeof deliveryMeasurements>;
   repositoryId: string;
   observedAt: string;
   configured: boolean;
@@ -107,5 +111,6 @@ export async function collectDelivery(repo: CollectedGitHubRepository, branch: s
   if (level === "deep") {
     result.activity = await read("activity", () => collectActivity(repo, base, now.getTime(), json, unavailable));
   }
+  result.measurements = deliveryMeasurements(result);
   return result;
 }

@@ -1,6 +1,6 @@
 # Buildmarks CLI
 
-Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.12.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
+Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.13.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
 
 ## First run
 
@@ -112,3 +112,13 @@ buildmarks refresh octocat --collection-level deep --max-detail-requests 120 --s
 ```
 
 Run this command in a scheduled workflow and restore the same trusted history directory before each run. Save it after success. Open `buildmarks-history.html` for rolling 7-day and 30-day summaries. See [sampling and limitations](activity-aggregate-methodology.md). The default budget remains 60 extra requests.
+
+## Measurement status
+
+New public detail records provide `measurements` for CI, releases, changelog matching, closed pull requests and activity. Existing snapshots without this field remain readable.
+
+- `observed` means usable measurements and `empty` means a successful query with zero eligible observations.
+- `partial` marks incomplete samples. `budget-exhausted` and `rate-limited` distinguish the configured request ceiling from GitHub throttling.
+- `not-applicable` means the check was not requested or did not apply. Other failures use `unavailable`.
+
+`sampleSize` is null when no sample was obtained. `lastSuccessAt` refers to a successful observation represented in the record, including a cached one. It is null if no such result is present. `retryable` indicates whether a later collection may help. The collector does not retry indefinitely. Existing `unavailable` messages retain additional reasons.

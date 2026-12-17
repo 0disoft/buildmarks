@@ -147,3 +147,22 @@ test("detailed verification separates integrity, compatibility and semantic repl
   seal();
   expect(check()).toEqual({ status: "mismatch", reason: "result" });
 });
+
+test("historical releases reproduce their original hashes on the shared fixture", () => {
+  const { snapshot, records } = JSON.parse(readFileSync("tests/replay-golden.json", "utf8"));
+  expect(records).toHaveLength(7);
+  for (const { reproduction } of records) {
+    const report = replaySnapshot(snapshot);
+    if (["1.6.0", "1.7.0"].includes(reproduction.engineVersion)) delete report.improvements;
+    if (reproduction.engineVersion === "1.6.0") {
+      delete report.profile.assessment.measurement;
+      for (const repo of report.evaluations) {
+        delete repo.assessment.measurement;
+        if (repo.project) delete repo.project.assessment.measurement;
+      }
+    }
+    report.reproduction = reproduction;
+    expect(verifyEvaluationDetailed(snapshot, report)).toEqual({ status: "equivalent" });
+    expect(verifyEvaluation(snapshot, report)).toEqual({ ok: false, reason: "engine" });
+  }
+});

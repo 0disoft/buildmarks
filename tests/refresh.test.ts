@@ -275,6 +275,24 @@ test("optional delivery filters runs, separates releases and reuses only recent 
     collaboration: { closedPulls: 2, mergedPulls: 1 }, changelogMatch: true, unavailable: []
   });
   expect(renderStaticReportHtml(deep.report)).toContain("Repeated failures");
+  expect(deep.report.delivery!.repositories[0]!.measurements!.activity.state).toBe("empty");
+  expect(deep.report.delivery!.repositories[0]!.measurements!.ci.state).toBe("observed");
+  const invalid = structuredClone(deep.snapshot);
+  const delivery = invalid.delivery!;
+  const record = delivery.repositories[0]!;
+  delete record.measurements;
+  expect(() => evaluateSnapshot(invalid)).not.toThrow();
+  delivery.repositories.push(record);
+  expect(() => evaluateSnapshot(invalid)).toThrow("duplicate");
+  delivery.repositories.pop();
+  delivery.requests = delivery.budget + 1;
+  expect(() => evaluateSnapshot(invalid)).toThrow("budget");
+  delivery.requests = 0;
+  record.ci!.failedRuns++;
+  expect(() => evaluateSnapshot(invalid)).toThrow("CI totals");
+  record.ci!.failedRuns--;
+  record.releases!.latestStableAt = at(1).toISOString();
+  expect(() => evaluateSnapshot(invalid)).toThrow("stable release");
   expect(verifyEvaluation(deep.snapshot, deep.report)).toEqual({ ok: true });
   expect(JSON.stringify(deep)).not.toContain("private body");
   const warm = await refreshGitHub({ ...settings, cache: deep.cache });
@@ -291,6 +309,10 @@ test("optional failures and exhausted detail budgets preserve basic reports", as
     const result = await refreshGitHub({ ...options, fetcher, collectionLevel: "standard", maxDetailRequests });
     expect(result.stats.requests).toBe(6 + maxDetailRequests);
     expect(result.report.delivery!.requests).toBe(maxDetailRequests);
+    const metrics = result.report.delivery!.repositories[0]!.measurements!;
+    expect(metrics.ci.state).toBe(maxDetailRequests ? "unavailable" : "budget-exhausted");
+    expect(metrics.releases).toMatchObject({ state: "budget-exhausted", sampleSize: null, retryable: true });
+    expect(metrics.activity.state).toBe("not-applicable");
     expect(result.report.delivery!.repositories[0]!.unavailable).toHaveLength(2);
     expect(result.report.evaluations).toHaveLength(1);
     expect(renderStaticReportHtml(result.report)).toContain("Runs unavailable");
@@ -329,6 +351,13 @@ test("deep public activity measures external responses, filters automation and r
   const settings = { ...options, fetcher, collectionLevel: "deep" as const };
   const initial = await refreshGitHub(settings);
   const activity = initial.report.delivery!.repositories[0]!.activity!;
+  const broken = structuredClone(initial.snapshot);
+  const issues = broken.delivery!.repositories[0]!.activity!.issues;
+  issues.responded = 8;
+  expect(() => evaluateSnapshot(broken)).toThrow("activity responses");
+  issues.responded = 2;
+  issues.responseRate = 0;
+  expect(() => evaluateSnapshot(broken)).toThrow("responseRate");
   expect(activity).toMatchObject({
     excluded: { internal: 1, automation: 1, unknown: 1 },
     issues: { total: 3, checked: 3, responded: 2, open: 2, longUnanswered: 1, medianFirstResponseMinutes: 120 },
@@ -349,5 +378,18 @@ test("deep public activity measures external responses, filters automation and r
   const partial = limited.report.delivery!.repositories[0]!.activity!;
   expect(partial.issues).toMatchObject({ checked: 1, responded: 0, responseRate: 0 });
   expect(partial.pulls.responseRate).toBeNull();
+  expect(limited.report.delivery!.repositories[0]!.measurements!.activity.state).toBe("partial");
   expect(limited.report.delivery!.requests).toBe(4);
+});
+
+test("detail rate limits remain distinct from empty and malformed data", async () => {
+  const { options } = github(1);
+  const fetcher = (url: string) => url.includes("/actions/runs")
+    ? Promise.resolve(Response.json({}, { status: 403, headers: { "x-ratelimit-remaining": "0" } })) : options.fetcher(url);
+  const result = await refreshGitHub({ ...options, fetcher, collectionLevel: "standard" });
+  const snapshot = result.snapshot;
+  const metrics = snapshot.delivery!.repositories[0]!.measurements!;
+  expect(metrics.ci).toMatchObject({ state: "rate-limited", retryable: true, lastSuccessAt: null });
+  metrics.ci.state = "empty";
+  expect(() => evaluateSnapshot(snapshot)).toThrow("measurements");
 });

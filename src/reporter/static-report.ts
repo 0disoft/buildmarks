@@ -100,6 +100,8 @@ function renderDelivery(report: EvaluationReport) {
         <p>${escapeHtml(sample("Pull requests", activity.pulls))}</p>
         <p>${escapeHtml("External PR authors " + activity.pulls.externalContributors + " · Reviewed " +
           (activity.pulls.checked ? activity.pulls.reviewed : "unknown") + " · Contribution guide " + (activity.pulls.contributionGuide ? "found" : "not detected"))}</p>` : ""}
+      ${record.measurements ? "<p>" + escapeHtml(Object.entries(record.measurements).map(([key, value]) =>
+        key + " · " + value.state + (value.sampleSize === null ? "" : " (" + value.sampleSize + ")")).join(" / ")) + "</p>" : ""}
       ${gaps ? "<p>" + escapeHtml(gaps) + "</p>" : ""}
       <small>Observed ${escapeHtml(record.observedAt)}</small></article>`;
   }).join("");

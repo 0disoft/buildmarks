@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.13.0 - 2026-12-18
+
+- Validate delivery records, repository identity, sample counts, response rates, timestamps and request budgets before evaluation.
+- Add optional structured measurement states to public delivery records. Keep the existing unavailable reasons and scoring rules.
+- Centralize replay compatibility and check historical result hashes for 1.6.0 through 1.12.0.
+
 ## v1.12.0 - 2026-12-18
 
 - Add bounded public issue and PR response samples to deep collection without changing scores.

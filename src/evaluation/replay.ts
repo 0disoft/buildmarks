@@ -1,4 +1,4 @@
-import { scoringMethodologyVersion } from "../shared/types.js";
+import { replayCompatibility, priorResultHash } from "./compatibility.js";
 import { buildmarksVersion } from "../shared/version.js";
 import type { ObservationSnapshot } from "../snapshot/snapshot.js";
 import { evaluateSnapshot, type EvaluationOptions, type EvaluationReport } from "./report.js";
@@ -68,32 +68,19 @@ export function verifyEvaluationDetailed(snapshot: ObservationSnapshot, report: 
     }
     const { resultHash, ...settings } = record;
     if (digest({ ...report, reproduction: settings }) !== resultHash) return { status: "mismatch", reason: "result" };
-    if (report.methodologyVersion !== scoringMethodologyVersion || report.schemaVersion !== "buildmarks-report/v2") {
-      return { status: "incompatible" };
-    }
-    const sameEngine = record.engineVersion === buildmarksVersion;
-    if (!sameEngine && !["1.6.0", "1.7.0", "1.8.0", "1.9.0", "1.10.0", "1.11.0"].includes(record.engineVersion)) return { status: "integrity-only" };
+    const compatibility = replayCompatibility(report, record.engineVersion);
+    if (compatibility === "incompatible" || compatibility === "integrity-only") return { status: compatibility };
     const replay = replaySnapshot(snapshot, {
       ...(report.projectPolicies ? { projectPolicies: report.projectPolicies } : {}),
       policy: report.policy, now: parseInstant(record.evaluatedAt),
       maxRepositories: record.maxRepositories, includeTrace: record.includeTrace
     });
-    if (sameEngine) {
+    if (compatibility === "current") {
       return replay.reproduction.resultHash === resultHash
         ? { status: "verified" } : { status: "mismatch", reason: "result" };
     }
-    // Only project the fresh replay to the previous envelope.
-    if (["1.6.0", "1.7.0"].includes(record.engineVersion)) delete replay.improvements;
-    if (record.engineVersion === "1.6.0") {
-      delete replay.profile.assessment.measurement;
-      for (const repo of replay.evaluations) {
-        delete repo.assessment.measurement;
-        if (repo.project) delete repo.project.assessment.measurement;
-      }
-    }
-    const { resultHash: currentHash, ...current } = replay.reproduction;
-    const prior = { ...replay, reproduction: { ...current, engineVersion: record.engineVersion } };
-    return digest(prior) === resultHash ? { status: "equivalent" } : { status: "mismatch", reason: "result" };
+    return priorResultHash(replay, record.engineVersion, compatibility) === resultHash
+      ? { status: "equivalent" } : { status: "mismatch", reason: "result" };
   } catch {
     return { status: "mismatch", reason: "invalid" };
   }
