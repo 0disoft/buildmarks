@@ -62,6 +62,60 @@ test("joint prediction matches replay and distinguishes observed, missing and pa
   expect(JSON.stringify(baseline)).toBe(saved);
 });
 
+function pairedSnapshot({ firstReadme = false, automation = false } = {}) {
+  return importLegacyProfile({ ...fixture, repositories: [0, 1].map(index => ({
+    ...fixture.repositories[index], repositoryKind: "library", hasLicense: false,
+    hasReadme: index === 0 && firstReadme,
+    hasCi: automation,
+    hasTests: automation
+  })) });
+}
+
+const projectOptions = { projectPolicies: defaultProjectPolicies };
+
+test("profile target stops at equality across repositories and matches a full replay", () => {
+  const snapshot = pairedSnapshot();
+  const expected = replaySnapshot(pairedSnapshot({ automation: true }), projectOptions);
+  const target = expected.profile.assessment.score!;
+  const limited = planImprovements(snapshot, { target, limit: 3 }, projectOptions);
+  expect(limited.forecast.targetReached).toBe(false);
+  expect(limited.forecast.profile.after).toBeLessThan(target);
+
+  const plan = planImprovements(snapshot, { target }, projectOptions);
+  expect(plan.forecast.targetReached).toBe(true);
+  expect(plan.forecast.profile.after).toBe(target);
+  expect(plan.actions).toHaveLength(4);
+  expect(plan.forecast.repositories).toHaveLength(2);
+  for (const repo of expected.evaluations) {
+    const actions = plan.actions.filter(item => item.repositoryId === repo.id);
+    expect(actions.map(item => item.action).sort()).toEqual(["ci", "tests"]);
+    expect(plan.forecast.repositories.find(item => item.id === repo.id)).toMatchObject({
+      common: { after: repo.assessment.score }, project: { after: repo.project!.assessment.score }
+    });
+  }
+});
+
+test("repository target stops on common score even when profile and project remain below it", () => {
+  const snapshot = pairedSnapshot();
+  const id = snapshot.repositories[0]!.id;
+  const target = 65;
+  const expected = replaySnapshot(pairedSnapshot({ firstReadme: true }), projectOptions);
+  const repo = expected.evaluations.find(item => item.id === id)!;
+  expect(repo.assessment.score).toBeGreaterThan(target);
+  expect(repo.project!.assessment.score).toBeLessThan(target);
+  expect(expected.profile.assessment.score).toBeLessThan(target);
+
+  const plan = planImprovements(snapshot, { repositoryId: id, target }, projectOptions);
+  expect(plan.actions).toHaveLength(1);
+  expect(plan.actions[0]).toMatchObject({ repositoryId: id, action: "readme" });
+  expect(plan.forecast.targetReached).toBe(true);
+  expect(plan.forecast.profile.after).toBe(expected.profile.assessment.score);
+  expect(plan.forecast.repositories).toHaveLength(1);
+  expect(plan.forecast.repositories[0]).toMatchObject({
+    id, common: { after: repo.assessment.score }, project: { after: repo.project!.assessment.score }
+  });
+});
+
 test("improve CLI validates constraints, protects inputs and reviews saved plans", async () => {
   const root = await mkdtemp(join(tmpdir(), "buildmarks-plan-"));
   try {
