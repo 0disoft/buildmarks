@@ -17,7 +17,7 @@ import {
 } from "../shared/types.js";
 import { privateLocalPublicCommitWarning } from "../shared/private-local-warning.js";
 import { resolveEvaluationTime } from "../shared/evaluation-time.js";
-import { aggregateScoreAssessments } from "./assessment.js";
+import { aggregateScoreAssessments, type CriterionReuse } from "./assessment.js";
 import { resolveCollectionCounts } from "./collection-counts.js";
 import { classifySignalType } from "./signal-type.js";
 import { classifyProfilePersona } from "./profile-persona.js";
@@ -46,7 +46,9 @@ export function scoreUserProfile(
   return evaluateProfile(input, options).profile;
 }
 
-export function evaluateProfile(input: ProfileInput, options: ScoreUserProfileOptions = {}) {
+export function evaluateProfile(input: ProfileInput, options: ScoreUserProfileOptions = {},
+  reuse?: ReadonlyMap<RepositoryInput, CriterionReuse>,
+  priorAreas?: Record<string, ScoreAssessment>) {
   validatePrivateRepositoryDisclosure(input);
   input = normalizeProfileRepositories(input);
   const now = resolveEvaluationTime(options.now, input.generatedAt);
@@ -55,10 +57,19 @@ export function evaluateProfile(input: ProfileInput, options: ScoreUserProfileOp
   const collection = prepareProfileCollection(input);
   const evaluated = collection.completeTreeRepositories.map((repository) => ({
     input: repository,
-    scored: scoreRepository(repository, { ...options, now })
+    scored: scoreRepository(repository, { ...options, now }, reuse?.get(repository))
   }));
   const displayed = selectDisplayedRepositories(evaluated, displayLimit);
-  const assessment = assessProfile(evaluated, collection, options.weights);
+  const areas: Partial<Record<SignalDimension, ScoreAssessment>> = {};
+  if (priorAreas && reuse && evaluated.length > 0) {
+    for (const dimension of signalDimensions) {
+      const prior = priorAreas[dimension];
+      if (prior && evaluated.every(item => reuse.get(item.input)?.reusedDimensions.has(dimension))) {
+        areas[dimension] = { ...prior, coverage: { ...prior.coverage } };
+      }
+    }
+  }
+  const assessment = assessProfile(evaluated, collection, options.weights, areas);
   const evidenceLedger = evaluated.flatMap(({ scored }) => scored.evidenceLedger);
   const profile: UserSignalReportV2 = {
     username: input.username,
@@ -112,12 +123,13 @@ function prepareProfileCollection(input: ProfileInput) {
 
 type ProfileCollection = ReturnType<typeof prepareProfileCollection>;
 
-function assessProfile(evaluated: readonly EvaluatedRepository[], collection: ProfileCollection, weights = repositoryOverallWeights) {
+function assessProfile(evaluated: readonly EvaluatedRepository[], collection: ProfileCollection,
+  weights = repositoryOverallWeights, areas: Partial<Record<SignalDimension, ScoreAssessment>> = {}) {
   const { collectionStatus, collectionCheckedRatio } = collection;
   const dimensionAssessments = Object.fromEntries(
     signalDimensions.map((dimension) => [
       dimension,
-      aggregateScoreAssessments(
+      areas[dimension] ?? aggregateScoreAssessments(
         evaluated.map(({ scored }) => scored.dimensions[dimension].assessment)
       )
     ])

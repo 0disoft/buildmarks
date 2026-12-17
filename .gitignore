@@ -2,6 +2,9 @@
 node_modules/
 .pnp.*
 
+# Local public GitHub refresh cache
+.buildmarks-cache.json
+
 # Build output
 dist/
 build/

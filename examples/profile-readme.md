@@ -116,6 +116,7 @@ Action inputs:
 | `max-repositories-scanned` | `30` | Positive integer public repository scan limit, capped at 100 and must be greater than or equal to `max-repositories-scored`. |
 | `max-repositories-scored` | `12` | Positive integer report display limit, capped at 24. Compact cards select up to two projects from this sample. Despite the legacy input name, all successfully evaluated repositories contribute to the profile calculation. |
 | `activity-window-days` | `365` | Positive integer recent-activity window based on public `pushed_at`, capped at 3650. |
+| `refresh-mode` | `full` | Since 1.4, `incremental` and `force-refresh` require public report output. Retain the local cache between runs. |
 | `max-api-requests` | `160` | Positive integer GitHub REST request budget for one profile collection, capped at 500. Retries spend budget. |
 
 See [profile-smoke-test.md](profile-smoke-test.md) for the real v0 adoption smoke-test checklist.

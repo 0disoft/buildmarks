@@ -23,16 +23,7 @@ When a token is explicitly supplied, public-only collection makes an optional `G
 
 ## Cache Policy
 
-Default cache contract values:
-
-- Profile report cache TTL: 6 hours.
-- Repository details cache TTL: 24 hours.
-
-These values define the storage-neutral cache contract only; the v0 local collector does not persist cache entries. A future profile report cache covers the normalized profile-level result used to render a card or JSON report.
-
-A future repository file cache covers slower checks for README, LICENSE, CI, tests, changelog, contribution and security guidance, package manifests, and coarse codebase shape. The live collector currently derives most path-based findings and size buckets from one recursive tree response per repository instead of probing every possible path.
-
-The storage-neutral cache contract is documented in [Cache Contract](cache-contract.md). Buildmarks v0 does not ship Redis, KV, database, filesystem, or hosted cache storage.
+Public report refresh can opt into the [storage-neutral cache contract](cache-contract.md). The default limits are 6 hours for release and tag checks and 24 hours for file checks. The repository list is always fetched. The default full collector stores nothing between calls.
 
 ## Repository Limits
 

@@ -32,6 +32,14 @@ const criterionIndexes = new Map(signalDimensions.map(dimension => {
   return [dimension, { definitions, byId }] as const;
 }));
 
+export interface CriterionReuse {
+  previous: Partial<Record<SignalDimension, Omit<DimensionAssessment, "criteria">>>;
+  outcomes: Record<string, boolean | null>;
+  changed: ReadonlySet<RepositoryObservationKey>;
+  reused: number;
+  reusedDimensions: Set<SignalDimension>;
+}
+
 export interface RepositoryAssessmentResult {
   dimensions: Record<SignalDimension, DimensionScoreV2>;
   overall: ScoreAssessment;
@@ -43,13 +51,14 @@ export function assessRepository(
   repositoryKind: RepositoryKindAssessment,
   now: Date,
   outputRepositoryName: string,
-  criteria?: ReadonlySet<string>
+  criteria?: ReadonlySet<string>,
+  reuse?: CriterionReuse
 ): RepositoryAssessmentResult {
   const dimensions = Object.fromEntries(
     signalDimensions.map((dimension) => {
       const { definitions, byId } = criterionIndexes.get(dimension)!;
       const selected = criteria ? definitions.filter(definition => criteria.has(definition.id)) : definitions;
-      const assessment = assessDimension(repository, repositoryKind, now, outputRepositoryName, dimension, selected);
+      const assessment = assessDimension(repository, repositoryKind, now, outputRepositoryName, dimension, selected, reuse);
       const evidence = assessment.criteria.flatMap((criterion) =>
         criterion.evidenceIds.map((id) => makeCriterionEvidence(id, outputRepositoryName, byId))
       );
@@ -138,12 +147,24 @@ function assessDimension(
   now: Date,
   outputRepositoryName: string,
   dimension: SignalDimension,
-  definitions: readonly CriterionDefinition[]
+  definitions: readonly CriterionDefinition[],
+  reuse?: CriterionReuse
 ): DimensionAssessment {
   const unavailable = new Set(repository.unavailableObservations ?? []);
-  const criteria = definitions.map((definition) =>
-    assessCriterion(repository, repositoryKind, now, outputRepositoryName, definition, unavailable)
-  );
+  let unchanged = true;
+  const criteria = definitions.map(definition => {
+    const cached = reuse?.outcomes[definition.id];
+    const reusable = reuse && cached !== undefined && !definition.observations.some(key => reuse.changed.has(key));
+    if (reusable) reuse.reused++;
+    else unchanged = false;
+    return assessCriterion(repository, repositoryKind, now, outputRepositoryName, definition, unavailable,
+      reusable ? cached : undefined);
+  });
+  const previous = reuse?.previous[dimension];
+  if (unchanged && previous && reuse) {
+    reuse.reusedDimensions.add(dimension);
+    return { ...previous, coverage: { ...previous.coverage }, criteria };
+  }
   const applicableCriteria = criteria.filter((criterion) => criterion.applicability !== "not-applicable");
   const observedCriteria = applicableCriteria.filter((criterion) => criterion.observed !== null);
   const coverage = makeCoverage(observedCriteria.length, applicableCriteria.length);
@@ -201,7 +222,8 @@ function assessCriterion(
   now: Date,
   outputRepositoryName: string,
   definition: CriterionDefinition,
-  unavailable: ReadonlySet<RepositoryObservationKey>
+  unavailable: ReadonlySet<RepositoryObservationKey>,
+  cached?: boolean | null
 ): CriterionAssessment {
   if (!definition.applicableKinds.includes(repositoryKind.kind)) {
     return {
@@ -218,7 +240,7 @@ function assessCriterion(
 
   const observed = definition.observations.some((key) => unavailable.has(key))
     ? null
-    : evaluateCheck(definition.check, repository, now);
+    : cached !== undefined ? cached : evaluateCheck(definition.check, repository, now);
   const evidenceId = `${outputRepositoryName}:${definition.id}`;
 
   return {
@@ -379,7 +401,7 @@ function exampleSurface(repository: RepositoryInput): boolean | null {
   return codebaseShapeMetric(repository.codebaseShape.exampleFileCount) > 0;
 }
 
-function dateWithinDays(value: unknown, now: Date, days: number): boolean | null {
+export function dateWithinDays(value: unknown, now: Date, days: number): boolean | null {
   const date = parseDate(value);
   if (date === null) {
     return null;
@@ -388,7 +410,7 @@ function dateWithinDays(value: unknown, now: Date, days: number): boolean | null
   return age >= 0 && age <= days * 24 * 60 * 60 * 1000;
 }
 
-function dateAtLeastDaysOld(value: unknown, now: Date, days: number): boolean | null {
+export function dateAtLeastDaysOld(value: unknown, now: Date, days: number): boolean | null {
   const date = parseDate(value);
   if (date === null) {
     return null;

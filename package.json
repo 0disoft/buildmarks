@@ -1,6 +1,6 @@
 {
   "name": "buildmarks",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "GitHub profile cards showing how public projects are maintained, documented, and shipped.",
   "license": "0BSD",
   "keywords": [
@@ -50,6 +50,7 @@
   "scripts": {
     "evaluate": "bun src/cli/offline.ts evaluate",
     "compare-policies": "bun src/cli/offline.ts compare-policies",
+    "refresh": "bun src/cli/render-github-artifacts.ts",
     "history": "bun src/cli/offline.ts history",
     "verify": "bun src/cli/offline.ts verify",
     "check": "bun test",

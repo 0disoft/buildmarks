@@ -1,5 +1,8 @@
-import { analyzeHistory, renderHistoryCard, renderHistoryHtml, replaySnapshot, comparePolicies, defaultPolicy, verifyEvaluation, evaluateSnapshot, importLegacyProfile, renderUserSignalCard, type EvaluationReport } from "../../dist/index.js";
+import { refreshGitHub, type RefreshOptions, analyzeHistory, renderHistoryCard, renderHistoryHtml, replaySnapshot, comparePolicies, defaultPolicy, verifyEvaluation, evaluateSnapshot, importLegacyProfile, renderUserSignalCard, type EvaluationReport } from "../../dist/index.js";
 
+const options: RefreshOptions = { username: "package-consumer", forceRefresh: true };
+const refresh = () => refreshGitHub(options);
+void refresh;
 const snapshot = importLegacyProfile({ username: "package-consumer", repositories: [] });
 const history = analyzeHistory([{ ...snapshot, collectedAt: new Date(0).toISOString() }]);
 renderHistoryCard(history);

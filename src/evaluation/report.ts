@@ -1,10 +1,11 @@
 import { recordEvaluation, type RecordedReport, type Reproduction } from "./digest.js";
+import type { CriterionReuse } from "../scoring/assessment.js";
 import { evaluateProfile } from "../scoring/score-user.js";
 import { evaluatedGaps, traceEvaluation, type EvaluationTrace } from "./trace.js";
 import { renderStaticReportHtml as renderHtml } from "../reporter/static-report.js";
 import { renderUserSignalCard as renderCard, type RenderCardOptions } from "../renderer/svg.js";
 import { profileFromSnapshot, type ObservationSnapshot } from "../snapshot/snapshot.js";
-import { dimensionLabels, scoringMethodologyVersion, signalDimensions, type RepoSignalV2, type SignalDimension,
+import { dimensionLabels, scoringMethodologyVersion, signalDimensions, type RepoSignalV2, type RepositoryInput, type SignalDimension,
   type DimensionAssessment, type ScoreAssessment, type UserSignalReportV2, type UserSignalGapsReport,
   type SignalType, type Evidence } from "../shared/types.js";
 import { compilePolicy, defaultPolicy, type EvaluationPolicy } from "./policy.js";
@@ -43,14 +44,26 @@ export interface EvaluationOptions {
 }
 
 export function evaluateSnapshot(snapshot: ObservationSnapshot, options: EvaluationOptions = {}): RecordedReport {
+  return evaluateWithReuse(snapshot, options);
+}
+
+export function evaluateWithReuse(snapshot: ObservationSnapshot, options: EvaluationOptions,
+  cached?: ReadonlyMap<string, CriterionReuse>, priorAreas?: Record<string, ScoreAssessment>): RecordedReport {
   const input = profileFromSnapshot(snapshot);
+  const snapshots = new Map(input.repositories.map((repo, index) => [repo, snapshot.repositories[index]!]));
+  const reuse = new Map<RepositoryInput, CriterionReuse>();
+  if (cached) {
+    for (const [repo, source] of snapshots) {
+      const entry = cached.get(source.id);
+      if (entry) reuse.set(repo, entry);
+    }
+  }
   const policy = options.policy ?? defaultPolicy;
   const { profile, evaluated, displayed } = evaluateProfile(input, {
     ...compilePolicy(policy),
     ...(options.now ? { now: options.now } : {}),
     ...(options.maxRepositories === undefined ? {} : { maxRepositories: options.maxRepositories })
-  });
-  const snapshots = new Map(input.repositories.map((repo, index) => [repo, snapshot.repositories[index]!]));
+  }, reuse, priorAreas);
   const highlights = new Set(profile.evidence);
   const highlightIds: string[] = [];
   const selected = new Set(displayed.map(item => item.input));
@@ -89,6 +102,21 @@ export function evaluateSnapshot(snapshot: ObservationSnapshot, options: Evaluat
   const { overall, topRepos, dimensions, dimensionAssessments, signalType, evidenceLedger,
     confidence, coverage, evidence, persona, ...summary } = profile;
   const unavailable = summary.resultStatus === "unavailable" || summary.assessment.score === null;
+  if (snapshot.collectedAt) {
+    const collectedAt = Date.parse(snapshot.collectedAt);
+    let earliest = collectedAt;
+    for (const repo of snapshot.repositories) {
+      for (const observation of Object.values(repo.observations)) {
+        if (observation?.state === "observed" && observation.observedAt) {
+          const observedAt = Date.parse(observation.observedAt);
+          if (observedAt < earliest) earliest = observedAt;
+        }
+      }
+    }
+    if (earliest < collectedAt) {
+      summary.limitations.push(`Some observations predate this snapshot. Oldest observation: ${new Date(earliest).toISOString()}.`);
+    }
+  }
   if (policy.id !== defaultPolicy.id) {
     summary.limitations.push(`Custom evaluation policy ${policy.id} ${policy.version}.`);
   }

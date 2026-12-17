@@ -72,7 +72,7 @@ describe("profile README workflow example", () => {
     const sharedVersion = await readFile("src/shared/version.ts", "utf8");
 
     expect(metadata.license).toBe("0BSD");
-    expect(metadata.version).toBe("1.3.0");
+    expect(metadata.version).toBe("1.4.0");
     expect(sharedVersion).toContain(`buildmarksVersion = "${metadata.version}"`);
     expect(metadata.types).toBe("./dist/index.d.ts");
     expect(metadata.exports).toEqual({
@@ -209,7 +209,7 @@ describe("profile README workflow example", () => {
     expect(readme).toContain("npm pack --dry-run");
     expect(npmPackaging).toContain("Buildmarks is published to npm as a library");
     expect(npmPackaging).toContain("npm package name: `buildmarks`");
-    expect(npmPackaging).toContain("Current package version: `1.3.0`");
+    expect(npmPackaging).toContain("Current package version: `1.4.0`");
     expect(npmPackaging).toContain("Workflow filename: `release.yml`");
     expect(npmPackaging).toContain("Environment name: `npm`");
     expect(npmPackaging).toContain("Allowed actions: `npm publish`");
@@ -280,6 +280,7 @@ describe("profile README workflow example", () => {
       "max-repositories-scanned",
       "max-repositories-scored",
       "activity-window-days",
+      "refresh-mode",
       "max-api-requests"
     ]) {
       expect(action).toContain(`  ${input}:`);
@@ -384,6 +385,9 @@ describe("profile README workflow example", () => {
     expect(action).toContain("less than or equal to 24");
     expect(action).toContain("less than or equal to 3650");
     expect(action).toContain("Invalid private-local");
+    expect(action).toContain("Invalid refresh-mode");
+    expect(action).toContain('incremental) args+=("--incremental")');
+    expect(action).toContain('force-refresh) args+=("--force-refresh")');
     expect(action).toContain("private-local mode requires an explicit token input");
     expect(action).toContain("Private-local files can reveal details about owner-supplied private repositories");
     expect(action).toContain("BUILDMARKS_TOKEN: ${{ inputs.token }}");

@@ -1,51 +1,41 @@
-# Cache Contract
+# Incremental public refresh
 
-Buildmarks does not ship hosted cache storage in v0. This contract defines the storage-neutral behavior required before any hosted endpoint or reusable local cache is added.
+Use `refreshGitHub` for repeat collection. The library takes an optional opaque cache string and returns a replacement. Storage is caller-owned. There is no hosted cache or telemetry.
 
-## Goals
+```ts
+import { refreshGitHub } from "buildmarks";
 
-- Avoid repeated uncached GitHub API scans for the same public profile.
-- Keep stale results explicit instead of silently pretending they are fresh.
-- Keep Redis, KV, Cloudflare, database, and filesystem choices outside the public core contract.
+const first = await refreshGitHub({ username: "octocat" });
+const next = await refreshGitHub({ username: "octocat", cache: first.cache });
+console.log(next.stats);
+```
 
-## Cache Entries
+A new response includes a snapshot, evaluation report, cache and counters. Save the cache only after accepting the result. The optional `policy` controls GitHub limits and `evaluationPolicy` controls scoring. Set `forceRefresh: true` to bypass previous observations and scores. For private-local work, use the original full collector and a separate directory.
 
-Profile report cache:
+## CLI and Action
 
-- key shape: `profile-report:v1:{username}:{policyHash}`
-- default TTL: 6 hours
-- value: normalized collected profile plus generated timestamp and limitations
+Run `bun run refresh octocat out/card.svg out/report --incremental` or use the bundled `node dist/cli/render-github-artifacts.js` with the same arguments. Repeat with `--force-refresh` for a fresh collection that also updates the cache. The original numeric limits, token and layout arguments still apply.
 
-Repository details cache:
+With an Action revision containing 1.4, set `generate-report: "true"` and `refresh-mode: incremental`. The supported modes are `full` (default), `incremental` and `force-refresh`. Fresh runners need the caller to restore and save `<report-output>/.buildmarks-cache.json`. Use a trusted cache dedicated to the account, workflow and permission context. Never restore artifacts from untrusted pull requests. The Action does not upload or commit anything.
 
-- key shape: `repo-file-signals:v1:{owner}/{repo}:{defaultBranch}:{policyHash}`
-- default TTL: 24 hours
-- value: public project files and separate release and tag observations
+The refresh CLI publishes the SVG, HTML, report JSON, snapshot and cache as a locked set. If a refresh fails, existing files are retained. The first failed run may create fallback artifacts. A partial run can still publish when the normal coverage checks pass. Only successfully collected complete trees can be reused. Keep snapshots you need for history in the history archive before the next refresh replaces the latest snapshot.
 
-The `policyHash` must represent scan limits and public-only collection settings that affect the result. It must not include secrets or token values.
+## Freshness
 
-## Stale Results
+| Input | Reuse rule |
+| --- | --- |
+| Public list and owner total | Read the current list every time. Owner total is requested only with a token. |
+| Community files, README guidance and tree summary | At most 24 hours, controlled by `repositoryFileSignalsTtlSeconds`. Invalidate on owner, name, branch, push timestamp or homepage changes. |
+| Releases and tags | At most 6 hours, controlled by `profileReportTtlSeconds`. Invalidate on owner, name, branch, push timestamp or update timestamp changes. Retry missing responses. |
+| Criteria | Recompute when a referenced value or availability changes. Recheck activity and age when a date boundary is crossed. A kind change invalidates every check for the repository. |
+| Area scores | Reuse a repository area only if all selected criteria are reusable. Reuse a profile area only when the full membership and its area inputs match. |
 
-If GitHub collection fails and a stale entry exists, a future hosted or local cache adapter may return that stale entry only when the rendered output clearly marks the result as stale.
+An observation retains its original time. Hits do not extend expiry. The report discloses earlier observation times. Changes invisible in list metadata can remain undetected until expiry. Force a refresh when immediate confirmation matters. There is no silent fallback to expired results after a failed API request.
 
-Fallback SVG and report generation must remain available when no usable cache entry exists.
+The existing request budget, cancellation, retry and rate-limit rules apply. Complete hits require no detail calls. The collector then prioritizes missing detail groups before expired ones and restores list order before evaluation. `requests` includes retries. `fileHits` and `releaseHits` count reused repository groups. `reusedCriteria` counts retained decisions including inapplicable criteria. `reusedDimensions` counts retained project area summaries.
 
-## Storage Adapter Boundary
+## Storage and recovery
 
-A future cache adapter should expose simple get, set, and delete behavior around string keys and JSON-serializable values.
+The storage-neutral logical key shapes are `profile-report:v1:{username}:{policyHash}` and `repo-file-signals:v1:{owner}/{repo}:{defaultBranch}:{policyHash}`. The local implementation uses one checksummed JSON document with an account and configuration digest and entries indexed by GitHub ID. Its internal layout is disposable. A different engine version, collector or evaluation policy, response limits, account or authenticated versus anonymous mode causes a full refresh. Invalid JSON, a checksum mismatch or a backward clock also bypasses reuse.
 
-The public core must not require:
-
-- Redis
-- Cloudflare KV
-- D1
-- R2
-- a hosted worker
-- private tokens
-- telemetry
-
-## Invalidation
-
-Manual refresh may bypass profile cache for one request, but it must still respect repository scan limits and GitHub rate-limit handling.
-
-Generated profile README artifacts avoid per-view cache concerns because viewers load checked-in static files from the profile repository.
+The cache excludes private tokens, authorization headers, raw README text and tree listings. It contains public observations and scoring summaries. A checksum detects accidental corruption and does not authenticate a cache. Switching between credentials with different permissions requires a dedicated cache or a forced refresh. Keep the cache outside public artifacts and only use trusted local input. Switching to full mode ignores the file without deleting it. Existing report, snapshot and history formats remain readable.

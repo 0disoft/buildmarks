@@ -2,6 +2,7 @@ import { collectPublicGitHubProfile, collectOwnerSuppliedGitHubProfile,
   type CollectPublicGitHubProfileOptions } from "./collector/github-client.js";
 import { snapshotFromCollected } from "./snapshot/snapshot.js";
 
+export { refreshGitHub, type RefreshOptions } from "./collector/refresh.js";
 export { buildmarksVersion } from "./shared/version.js";
 export { scoringMethodologyVersion, type ScoreAssessment, type DimensionAssessment } from "./shared/types.js";
 export { defaultGitHubCollectorPolicy, privateLocalGitHubCollectorPolicy, type GitHubCollectorPolicy } from "./collector/policy.js";

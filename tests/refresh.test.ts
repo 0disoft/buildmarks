@@ -1,0 +1,192 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defaultGitHubCollectorPolicy, defaultPolicy, evaluateSnapshot, privateLocalGitHubCollectorPolicy,
+  refreshGitHub, verifyEvaluation } from "../src/index";
+import { renderGitHubArtifacts } from "../src/cli/render-github-artifacts";
+
+const start = new Date("2026-06-01T00:00:00Z");
+const hour = 3600000;
+const at = (hours: number) => new Date(start.getTime() + hours * hour);
+
+function github(count = 2) {
+  const repos = Array.from({ length: count }, (_, i) => ({
+    id: i + 1, name: "repo-" + i, owner: { login: "sample" }, private: false, fork: false, archived: false,
+    stargazers_count: 0, forks_count: 0, default_branch: "main", created_at: "2024-01-01T00:00:00Z",
+    pushed_at: "2026-05-31T00:00:00Z", updated_at: "2026-05-31T00:00:00Z"
+  }));
+  const paths: string[] = [];
+  const data = { released: false, ci: false, truncated: false, fail: false, missingRelease: false };
+  const fetcher = async (url: string) => {
+    const path = new URL(url).pathname;
+    paths.push(path);
+    if (data.fail) return Response.json({}, { status: 401 });
+    if (path === "/user") return Response.json({ login: "sample" });
+    if (path.endsWith("/repos")) return Response.json(repos);
+    if (path.endsWith("/community/profile")) return Response.json({ files: {} });
+    if (path.endsWith("/readme")) return new Response("Usage: raw-README-payload");
+    if (path.endsWith("/releases")) return data.missingRelease
+      ? Response.json({}, { status: 404 }) : Response.json(data.released ? [{ name: "v1" }] : []);
+    if (path.endsWith("/tags")) return Response.json([]);
+    if (path.includes("/git/trees/")) return Response.json({ truncated: data.truncated,
+      tree: ["package.json", "README.md", "src/index.ts", "tests/index.test.ts",
+        ...(data.ci ? [".github/workflows/check.yml"] : [])].map(path => ({ path, type: "blob", size: 60 })) });
+    throw new Error("Unexpected request");
+  };
+  return { repos, paths, data, options: { username: "sample", now: start, fetcher } };
+}
+
+test("30 unchanged projects skip all 150 detail calls and reproduce the full report", async () => {
+  const { options, paths, repos } = github(30);
+  const first = await refreshGitHub(options);
+  expect(first.stats.requests).toBe(151);
+  repos[0]!.stargazers_count++;
+  paths.length = 0;
+  const warm = await refreshGitHub({ ...options, cache: first.cache, now: at(1) });
+  expect(paths).toEqual(["/users/sample/repos"]);
+  expect(warm.stats).toMatchObject({ requests: 1, fileHits: 30, releaseHits: 30 });
+  expect(warm.stats.reusedCriteria).toBe(warm.stats.totalCriteria);
+  expect(warm.stats.reusedDimensions).toBeGreaterThan(0);
+  expect(warm.snapshot.repositories[0]!.stars).toBe(1);
+  expect(warm.snapshot.repositories[0]!.observations.readme).toMatchObject({ observedAt: start.toISOString() });
+  expect(warm.report.profile.limitations.join(" ")).toContain(start.toISOString());
+  expect(warm.report).toEqual(evaluateSnapshot(warm.snapshot));
+  expect(verifyEvaluation(warm.snapshot, warm.report)).toEqual({ ok: true });
+  const same = await refreshGitHub({ ...options, cache: first.cache });
+  expect(same.stats.reusedCriteria).toBe(same.stats.totalCriteria);
+  expect(same.stats.reusedDimensions).toBe(180);
+});
+
+test("independent expiry is inclusive, never extended by hits, and releases can change without pushes", async () => {
+  const { options, data, repos } = github(1);
+  const cold = await refreshGitHub(options);
+  data.released = true;
+  const expired = await refreshGitHub({ ...options, cache: cold.cache, now: at(6) });
+  expect(expired.stats).toMatchObject({ requests: 3, fileHits: 1, releaseHits: 0 });
+  expect(expired.snapshot.repositories[0]!.observations.releases).toMatchObject({ value: true, observedAt: at(6).toISOString() });
+  expect(expired.report).toEqual(evaluateSnapshot(expired.snapshot));
+  repos[0]!.updated_at = at(7).toISOString();
+  const edited = await refreshGitHub({ ...options, cache: expired.cache, now: at(7) });
+  expect(edited.stats.requests).toBe(3);
+  const later = await refreshGitHub({ ...options, cache: edited.cache, now: at(23) });
+  data.ci = true;
+  const files = await refreshGitHub({ ...options, cache: later.cache, now: at(24) });
+  expect(files.stats).toMatchObject({ requests: 4, fileHits: 0, releaseHits: 1 });
+  expect(files.snapshot.repositories[0]!.observations.ci).toMatchObject({ value: true });
+  expect(files.report).toEqual(evaluateSnapshot(files.snapshot));
+});
+
+test("push, rename and branch changes invalidate details but preserve input order", async () => {
+  const { options, repos, data } = github(4);
+  const first = await refreshGitHub(options);
+  repos[0]!.pushed_at = start.toISOString();
+  repos[1]!.name = "renamed";
+  repos[2]!.default_branch = "next";
+  data.ci = true;
+  const mixed = await refreshGitHub({ ...options, cache: first.cache, now: at(1) });
+  expect(mixed.stats).toMatchObject({ requests: 16, fileHits: 1, releaseHits: 1 });
+  expect(mixed.snapshot.repositories.map(repo => repo.name)).toEqual(repos.map(repo => repo.name));
+  expect(mixed.report).toEqual(evaluateSnapshot(mixed.snapshot));
+});
+
+test("corruption, forced refresh, policy changes and clock rollback bypass cached values", async () => {
+  const { options } = github(1);
+  const { cache } = await refreshGitHub(options);
+  for (const override of [{ cache: "{" }, { cache: cache.replace("sha256:", "broken:") },
+    { cache, forceRefresh: true }, { cache, now: at(-1) },
+    { cache, evaluationPolicy: { ...defaultPolicy, id: "custom" } }]) {
+    const result = await refreshGitHub({ ...options, ...override });
+    expect(result.stats.requests).toBe(6);
+    expect(result.stats.reusedCriteria).toBe(0);
+  }
+});
+
+test("time thresholds invalidate affected checks even with unchanged observations", async () => {
+  const { options, repos } = github(1);
+  const day = 24 * hour;
+  repos[0]!.pushed_at = new Date(start.getTime() - 180 * day).toISOString();
+  repos[0]!.created_at = new Date(start.getTime() - 180 * day + 1).toISOString();
+  const cold = await refreshGitHub(options);
+  const changed = await refreshGitHub({ ...options, cache: cold.cache, now: new Date(start.getTime() + 1) });
+  expect(changed.stats.requests).toBe(1);
+  expect(changed.stats.reusedCriteria).toBeLessThan(changed.stats.totalCriteria);
+  expect(changed.report).toEqual(evaluateSnapshot(changed.snapshot));
+  const checks = changed.report.evaluations[0]!.dimensions.consistency!.criteria;
+  expect(checks.find(item => item.criterionId === "consistency.history")?.observed).toBe(true);
+  expect(checks.find(item => item.criterionId === "consistency.recent")?.observed).toBe(false);
+});
+
+test("membership changes discard missing IDs and recompute profile aggregates", async () => {
+  const { options, repos } = github(2);
+  const initial = await refreshGitHub(options);
+  repos.shift();
+  const result = await refreshGitHub({ ...options, cache: initial.cache });
+  expect(result.snapshot.repositories).toHaveLength(1);
+  expect(result.report).toEqual(evaluateSnapshot(result.snapshot));
+  expect(Object.keys(JSON.parse(result.cache).data.entries)).toEqual(["2"]);
+});
+
+test("missing release observations retry and incomplete trees never become reusable", async () => {
+  const { data, options } = github(1);
+  data.missingRelease = true;
+  const first = await refreshGitHub(options);
+  data.missingRelease = false;
+  const second = await refreshGitHub({ ...options, cache: first.cache });
+  expect(second.stats.requests).toBe(3);
+  expect(second.report).toEqual(evaluateSnapshot(second.snapshot));
+  data.truncated = true;
+  const truncated = await refreshGitHub(options);
+  data.truncated = false;
+  const restored = await refreshGitHub({ ...options, cache: truncated.cache });
+  expect(restored.stats.requests).toBe(6);
+});
+
+test("a tight API budget preserves cache hits and spends remaining requests on missing projects", async () => {
+  const { options } = github(2);
+  const policy = { ...defaultGitHubCollectorPolicy, limits: { ...defaultGitHubCollectorPolicy.limits,
+    maxApiRequestsPerProfile: 6, maxConcurrentRepositoryCollections: 1 } };
+  const first = await refreshGitHub({ ...options, policy });
+  expect(first.snapshot.repositoryCollectionFailureCount).toBe(1);
+  const second = await refreshGitHub({ ...options, policy, cache: first.cache });
+  expect(second.stats.requests).toBe(6);
+  expect(second.snapshot.repositories).toHaveLength(2);
+  expect(second.snapshot.repositoryCollectionFailureCount).toBeUndefined();
+});
+
+test("public cache omits credentials and raw bodies, rejects private listings and honors cancellation", async () => {
+  const { options, repos, paths } = github(1);
+  const result = await refreshGitHub({ ...options, token: "sample-secret" });
+  expect(result.cache).not.toContain("sample-secret");
+  expect(result.cache).not.toContain("raw-README-payload");
+  expect((await refreshGitHub({ ...options, cache: result.cache })).stats.requests).toBe(6);
+  paths.length = 0;
+  await expect(refreshGitHub({ ...options, policy: privateLocalGitHubCollectorPolicy })).rejects.toThrow();
+  await expect(refreshGitHub({ ...options, signal: AbortSignal.abort() })).rejects.toThrow();
+  expect(paths).toHaveLength(0);
+  repos[0]!.private = true;
+  await expect(refreshGitHub({ ...options, cache: result.cache })).rejects.toThrow("public repository identity");
+  expect(paths).toEqual(["/users/sample/repos"]);
+});
+
+test("artifact refresh recovers corrupt cache and preserves the last complete set on GitHub failure", async () => {
+  const root = await mkdtemp(join(tmpdir(), "buildmarks-refresh-"));
+  try {
+    const { options, data } = github(1);
+    const run = () => renderGitHubArtifacts("sample", join(root, "card.svg"), root,
+      { ...options, refreshMode: "incremental" });
+    expect((await run()).stats?.requests).toBe(6);
+    expect((await run()).stats?.requests).toBe(1);
+    const cache = join(root, ".buildmarks-cache.json");
+    await writeFile(cache, "{");
+    expect((await run()).stats?.requests).toBe(6);
+    const read = () => Promise.all([cache, join(root, "buildmarks-snapshot.json"), join(root, "buildmarks-report.json"),
+      join(root, "buildmarks-report.html"), join(root, "card.svg")].map(path => readFile(path, "utf8")));
+    const saved = await read();
+    data.fail = true;
+    expect(await run()).toMatchObject({ ok: false, preservedExisting: true });
+    expect(await read()).toEqual(saved);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

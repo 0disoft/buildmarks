@@ -52,7 +52,7 @@ Browse [all 30 personas and Balanced Builder](docs/personas.md), or read [the ca
 
 ## Status
 
-This checkout targets Buildmarks 1.3.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
+This checkout targets Buildmarks 1.4.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
 
 The intended license is 0BSD so the scoring rules, renderer, and self-host path can stay easy to reuse.
 
@@ -172,7 +172,7 @@ docs/
 examples/
 ```
 
-HTTP routing, cache storage, hosted billing, and deployment files are intentionally deferred.
+HTTP routing, hosted cache storage, hosted billing, and deployment files are intentionally deferred.
 
 The public collector contract is documented in [docs/github-collector-contract.md](docs/github-collector-contract.md). It defines what future GitHub API code may collect and what it must not infer.
 
@@ -196,6 +196,17 @@ bun run compare-policies example-snapshot.json --after fixtures/example-policy.j
 ```
 
 The comparison uses one evaluation time and the same repositories for both policies. The before policy defaults to the built-in rules. See [offline replay](docs/offline-replay.md) for custom policies, timestamp overrides, hashes and verification limits.
+
+## Refresh public projects incrementally
+
+```sh
+bun run refresh octocat out/card.svg out/report --incremental
+bun run refresh octocat out/card.svg out/report --force-refresh
+```
+
+Repeat the first command to reuse public observations. The second bypasses the cache and replaces it after success. Both write the card, report, `buildmarks-snapshot.json` for history and a local `.buildmarks-cache.json`. Keep the cache out of Git. Use the same directory on subsequent runs. Without either flag the original full collector runs without reading or updating the cache.
+
+The default reuse limits are 24 hours for file checks and 6 hours for release and tag checks. Metadata changes can invalidate them earlier. See [refresh behavior and limits](docs/cache-contract.md) before enabling reuse on a runner.
 
 ## Track project history
 
@@ -225,7 +236,7 @@ const report = evaluateSnapshot(snapshot);
 
 The token is optional and must be passed explicitly. Buildmarks does not read tokens from environment variables. The collector is public-only and does not collect private repositories, follower counts, language percentages, contribution streaks, or raw commit counts.
 
-The live collector is still a local library surface, not a hosted endpoint. It intentionally has no cache storage, Redis/KV binding, Cloudflare Worker, billing, or web server in this repository.
+The live collector runs locally. Public refresh can reuse a local cache. The core requires no hosted storage, billing or web server.
 
 Private repositories are excluded by default. Use `collectGitHubSnapshot({ username, token, privateLocal: true })` or the Action `private-local: "true"` input only when the owner explicitly supplies a read token. Private-local output follows [the private repository rules](docs/private-repository-signal-contract.md) and is labeled `Public + Private Projects`. Even with hidden names, the files can reveal private project details, so do not commit the SVG, HTML, or JSON to a public profile unless you intend to share those details.
 
@@ -297,6 +308,7 @@ The default repository activity window is 365 days based on each repository's pu
 | `max-repositories-scanned` | `30` | Positive integer public repository scan limit, capped at 100 and must be greater than or equal to `max-repositories-scored`. |
 | `max-repositories-scored` | `12` | Positive integer report display limit, capped at 24. Compact cards select up to two projects from this sample. Despite the legacy input name, all successfully evaluated repositories contribute to the profile calculation. |
 | `activity-window-days` | `365` | Positive integer recent-activity window based on public `pushed_at`, capped at 3650. |
+| `refresh-mode` | `full` | Since 1.4, `incremental` and `force-refresh` require public report output. Retain the local cache between runs. |
 | `max-api-requests` | `160` | Positive integer GitHub REST request budget for one profile collection, capped at 500. Retries spend budget. |
 
 ## Example Card Assets

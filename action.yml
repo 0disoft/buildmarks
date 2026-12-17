@@ -44,6 +44,10 @@ inputs:
     description: Only include repositories pushed within this many days.
     required: false
     default: "365"
+  refresh-mode:
+    description: Full collection or public report refresh with incremental or force-refresh mode.
+    required: false
+    default: "full"
   max-api-requests:
     description: Maximum GitHub REST requests allowed for one profile collection.
     required: false
@@ -59,6 +63,7 @@ runs:
         BUILDMARKS_OUTPUT: ${{ inputs.output }}
         BUILDMARKS_CARD_LAYOUT: ${{ inputs.card-layout }}
         BUILDMARKS_GENERATE_REPORT: ${{ inputs.generate-report }}
+        BUILDMARKS_REFRESH_MODE: ${{ inputs.refresh-mode }}
         BUILDMARKS_REPORT_OUTPUT: ${{ inputs.report-output }}
         BUILDMARKS_TOKEN: ${{ inputs.token }}
         BUILDMARKS_PRIVATE_LOCAL: ${{ inputs.private-local }}
@@ -91,6 +96,17 @@ runs:
             echo "::error title=Invalid generate-report::Expected generate-report to be exactly 'true' or 'false'."
             exit 1
             ;;
+        esac
+
+        case "$BUILDMARKS_REFRESH_MODE" in
+          full) ;;
+          incremental|force-refresh)
+            if [ "$BUILDMARKS_GENERATE_REPORT" != "true" ] || [ "$BUILDMARKS_PRIVATE_LOCAL" != "false" ]; then
+              echo "::error title=Invalid refresh-mode::Incremental collection requires public report output."
+              exit 1
+            fi
+            ;;
+          *) echo "::error title=Invalid refresh-mode::Expected full, incremental or force-refresh."; exit 1 ;;
         esac
 
         case "$BUILDMARKS_CARD_LAYOUT" in
@@ -168,6 +184,7 @@ runs:
         BUILDMARKS_USERNAME: ${{ inputs.username }}
         BUILDMARKS_OUTPUT: ${{ inputs.output }}
         BUILDMARKS_CARD_LAYOUT: ${{ inputs.card-layout }}
+        BUILDMARKS_REFRESH_MODE: ${{ inputs.refresh-mode }}
         BUILDMARKS_REPORT_OUTPUT: ${{ inputs.report-output }}
         BUILDMARKS_TOKEN: ${{ inputs.token }}
         BUILDMARKS_PRIVATE_LOCAL: ${{ inputs.private-local }}
@@ -206,6 +223,10 @@ runs:
           args+=("--token" "$BUILDMARKS_TOKEN")
         fi
 
+        case "$BUILDMARKS_REFRESH_MODE" in
+          incremental) args+=("--incremental") ;;
+          force-refresh) args+=("--force-refresh") ;;
+        esac
         bun "$GITHUB_ACTION_PATH/src/cli/render-github-artifacts.ts" "${args[@]}"
 
     - name: Generate Buildmarks SVG

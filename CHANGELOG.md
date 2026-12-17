@@ -6,6 +6,12 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.4.0 - 2026-12-18
+
+- Add opt-in incremental public collection and forced refresh to the library, artifact CLI and composite Action.
+- Preserve observation timestamps, revisit date thresholds and reuse unaffected checks and dimension aggregates.
+- Publish snapshots with the refreshed report and keep the local cache separate from versioned artifacts. Private-local collection remains full-only.
+
 ## v1.3.0 - 2026-12-18
 
 - Compare dated snapshots under one policy, matching public GitHub IDs across renames.

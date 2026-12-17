@@ -88,6 +88,22 @@ export async function collectPublicGitHubProfile(
   username: string,
   options: CollectPublicGitHubProfileOptions = {}
 ): Promise<CollectedGitHubProfile> {
+  return collectPublicWithPlan(username, options);
+}
+
+export type FileSummary = Pick<CollectedGitHubRepository, "repositoryKind" | "repositoryKindSource" |
+  "repositoryKindConfidence" | "files">;
+
+export interface DetailPlan {
+  files?: FileSummary;
+  releases?: { releases: boolean; tags: boolean };
+  priority: number;
+}
+
+export async function collectPublicWithPlan(
+  username: string, options: CollectPublicGitHubProfileOptions,
+  plan?: (repository: GitHubRepositoryResponse) => DetailPlan
+): Promise<CollectedGitHubProfile> {
   const context = prepareGitHubCollection(username, options, "public-only");
   const { client, policy, now } = context;
   try {
@@ -95,7 +111,7 @@ export async function collectPublicGitHubProfile(
     const activeRepositories = repositories.filter(repository =>
       wasPushedWithinWindow(repository.pushed_at, policy.limits.repositoryActivityWindowDays, now)
     );
-    const collected = await collectRepositoryBatch(client, activeRepositories, policy);
+    const collected = await collectRepositoryBatch(client, activeRepositories, policy, plan);
     const totalOwnedRepositoryCount = await client.tryOwnedRepositoryTotal(context.username);
     client.assertActive();
     return buildCollectedProfile(context, activeRepositories.length, collected, collected.repositories, totalOwnedRepositoryCount);
@@ -128,11 +144,25 @@ function prepareGitHubCollection(
 
 type GitHubCollectionContext = ReturnType<typeof prepareGitHubCollection>;
 
-function collectRepositoryBatch(client: GitHubRestClient, repositories: readonly GitHubRepositoryResponse[], policy: GitHubCollectorPolicy) {
-  return collectRepositories(
-    repositories, policy.limits.maxConcurrentRepositoryCollections,
-    repository => client.collectRepository(repository), () => client.abortPendingRequests()
+async function collectRepositoryBatch(
+  client: GitHubRestClient, repositories: readonly GitHubRepositoryResponse[], policy: GitHubCollectorPolicy,
+  plan?: (repository: GitHubRepositoryResponse) => DetailPlan
+) {
+  const plans = new Map<GitHubRepositoryResponse, DetailPlan>();
+  const order = new Map<string, number>();
+  if (plan) {
+    repositories.forEach((repo, index) => {
+      plans.set(repo, plan(repo));
+      order.set(repo.githubId!, index);
+    });
+  }
+  const queue = plan ? [...repositories].sort((a, b) => plans.get(a)!.priority - plans.get(b)!.priority) : repositories;
+  const batch = await collectRepositories(
+    queue, policy.limits.maxConcurrentRepositoryCollections,
+    repository => client.collectRepository(repository, plans.get(repository)), () => client.abortPendingRequests()
   );
+  if (plan) batch.repositories.sort((a, b) => order.get(a.githubId!)! - order.get(b.githubId!)!);
+  return batch;
 }
 
 function buildCollectedProfile(
@@ -310,21 +340,22 @@ class GitHubRestClient {
   }
 
   async collectRepository(
-    repository: GitHubRepositoryResponse
+    repository: GitHubRepositoryResponse, plan?: DetailPlan
   ): Promise<CollectedGitHubRepository> {
     const owner = repository.owner.login;
     const name = repository.name;
     const isPrivate = repository.private;
+    const cached = plan?.files;
     const scope = new RepositoryRequestScope(this.batchAbortController.signal);
     try {
       const [community, readmeText, releaseSignals, treeEntries] = await scope.settle([
-        scope.track(withRepositoryCollectionOperation(
+        cached ? null : scope.track(withRepositoryCollectionOperation(
           "community_profile",
           this.fetchJson<GitHubCommunityProfileResponse>(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/community/profile`, {
             allowMissing: true, signal: scope.signal
           })
         )),
-        isPrivate
+        isPrivate || cached
           ? Promise.resolve(null)
           : scope.track(withRepositoryCollectionOperation(
               "readme",
@@ -333,11 +364,12 @@ class GitHubRestClient {
                 allowMissing: true, signal: scope.signal
               })
             )),
-        this.releaseSignals(owner, name, scope),
-        scope.track(withRepositoryCollectionOperation("tree", this.fetchRepositoryTree(owner, name, repository.default_branch, scope.signal)))
+        plan?.releases ?? this.releaseSignals(owner, name, scope),
+        cached ? null : scope.track(withRepositoryCollectionOperation("tree", this.fetchRepositoryTree(owner, name, repository.default_branch, scope.signal)))
       ] as const);
-      const fileSignals = this.collectFileSignals(treeEntries.entries, repository, treeEntries.truncated);
-      return buildCollectedRepository(repository, treeEntries, fileSignals, community, readmeText, releaseSignals);
+      const summary = cached ?? summarizeFiles(repository, treeEntries!,
+        this.collectFileSignals(treeEntries!.entries, repository, treeEntries!.truncated), community, readmeText);
+      return buildCollectedRepository(repository, summary, releaseSignals);
     } finally { scope.dispose(); }
   }
 
@@ -546,12 +578,11 @@ async function consumeRequestAttempt<T>(
   return { retry: false, value: await consume(response) };
 }
 
-function buildCollectedRepository(
+function summarizeFiles(
   repository: GitHubRepositoryResponse, treeEntries: GitHubTreeSummary,
   fileSignals: CollectedRepositoryFileSignals, community: GitHubCommunityProfileResponse | null,
-  readmeText: string | null, releaseSignals: { releases: boolean | null; tags: boolean | null }
-): CollectedGitHubRepository {
-  const isPrivate = repository.private;
+  readmeText: string | null
+): FileSummary {
   const repositoryKind = detectRepositoryKindFromPaths(
     treeEntries.entries.filter((entry) =>
       (entry.type === undefined || entry.type === "blob") && entry.size !== 0
@@ -563,11 +594,22 @@ function buildCollectedRepository(
     }
   );
   return {
-    owner: repository.owner.login,
-    name: isPrivate ? "Private repository" : repository.name,
     repositoryKind: repositoryKind.kind,
     repositoryKindSource: repositoryKind.source,
     repositoryKindConfidence: repositoryKind.confidence,
+    files: mergeCommunitySignals(fileSignals, community, readmeText)
+  };
+}
+
+function buildCollectedRepository(
+  repository: GitHubRepositoryResponse, summary: FileSummary,
+  releaseSignals: { releases: boolean | null; tags: boolean | null }
+): CollectedGitHubRepository {
+  const isPrivate = repository.private;
+  return {
+    owner: repository.owner.login,
+    name: isPrivate ? "Private repository" : repository.name,
+    ...summary,
     ...(isPrivate ? { unavailableObservations: ["usageGuide"] } : {}),
     isFork: repository.fork,
     isArchived: repository.archived,
@@ -578,7 +620,6 @@ function buildCollectedRepository(
     ...(!isPrivate && repository.githubId ? { githubId: repository.githubId } : {}),
     ...releaseSignals,
     hasReleasesOrTags: releaseSignals.releases === true || releaseSignals.tags === true,
-    files: mergeCommunitySignals(fileSignals, community, readmeText),
     activity: emptyActivitySignals(),
     visibility: isPrivate ? "private" : "public",
     ...(isPrivate ? { redactedName: true } : {}),
@@ -907,6 +948,7 @@ function asRepositoryResponse(value: unknown): GitHubRepositoryResponse {
     forks_count: requireNumber(record, "forks_count"),
     created_at: optionalNullableString(record, "created_at"),
     pushed_at: optionalNullableString(record, "pushed_at"),
+    updated_at: optionalNullableString(record, "updated_at"),
     homepage: optionalNullableString(record, "homepage"),
     default_branch: requireString(record, "default_branch")
   };
@@ -1046,7 +1088,8 @@ function wasPushedWithinWindow(value: string | null, days: number, now: Date): b
   return ageMilliseconds >= 0 && ageMilliseconds <= days * 24 * 60 * 60 * 1000;
 }
 
-interface GitHubRepositoryResponse {
+export interface GitHubRepositoryResponse {
+  updated_at: string | null;
   githubId?: string;
   owner: { login: string };
   name: string;

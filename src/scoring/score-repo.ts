@@ -7,7 +7,7 @@ import {
   type RepositoryInput,
   type SignalDimension
 } from "../shared/types.js";
-import { assessRepository } from "./assessment.js";
+import { assessRepository, type CriterionReuse } from "./assessment.js";
 import { resolveEvaluationTime } from "../shared/evaluation-time.js";
 import { validatePrivateRepositoryRecord } from "./private-disclosure.js";
 import { resolveRepositoryKind } from "./repository-kind.js";
@@ -29,7 +29,8 @@ export interface ScoreRepoOptions {
 
 export function scoreRepository(
   repository: RepositoryInput,
-  options: ScoreRepoOptions = {}
+  options: ScoreRepoOptions = {},
+  reuse?: CriterionReuse
 ): RepoSignalV2 {
   validatePrivateRepositoryRecord(repository);
 
@@ -37,7 +38,7 @@ export function scoreRepository(
   const includesPrivateRepositories = isPrivateRepository(repository);
   const owner = includesPrivateRepositories ? "Private owner" : repository.owner;
   const repositoryKind = resolveRepositoryKind(repository);
-  const assessed = assessRepository(repository, repositoryKind, now, repository.name, options.criteria);
+  const assessed = assessRepository(repository, repositoryKind, now, repository.name, options.criteria, reuse);
   const weightedOverall = weightedRepositoryOverall(assessed.dimensions, options.weights);
   const overallAssessment = {
     ...assessed.overall,

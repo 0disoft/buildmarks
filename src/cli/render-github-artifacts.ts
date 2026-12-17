@@ -1,3 +1,5 @@
+import { refreshGitHub } from "../collector/refresh.js";
+import { profileFromSnapshot } from "../snapshot/snapshot.js";
 import { withOutputLocks } from "./output-lock.js";
 import { throwIfCancelled } from "../shared/cancellation";
 import { resolveFileSystem, type RenderFileOptions } from "./file-system";
@@ -21,6 +23,7 @@ import { collectGitHubRenderInput, fallbackReportOutputs, githubRefreshFailureMe
 
 export interface RenderGitHubArtifactsOptions extends CollectPublicGitHubProfileOptions, RenderFileOptions, RenderCardOptions {
   privateLocal?: boolean;
+  refreshMode?: "full" | "incremental" | "force-refresh";
 }
 
 export interface RenderGitHubArtifactsResult {
@@ -31,6 +34,7 @@ export interface RenderGitHubArtifactsResult {
   htmlPath: string;
   jsonPath: string;
   fallback: boolean;
+  stats?: Awaited<ReturnType<typeof refreshGitHub>>["stats"];
   preservedExisting?: boolean;
   error?: string;
 }
@@ -54,21 +58,49 @@ export async function renderGitHubArtifacts(
   throwIfCancelled(options.signal);
   await fs.mkdir(resolvedReportDirectory, { recursive: true });
 
+  const incremental = options.refreshMode === "incremental" || options.refreshMode === "force-refresh";
+  if (incremental && options.privateLocal) throw new Error("Private-local collection requires full mode");
+  const cachePath = join(resolvedReportDirectory, ".buildmarks-cache.json");
+  const snapshotPath = join(resolvedReportDirectory, "buildmarks-snapshot.json");
+  const paths = [resolvedSvgPath, htmlPath, jsonPath];
+  if (incremental) paths.push(cachePath, snapshotPath);
   const destinations = { svgPath: resolvedSvgPath, reportDirectory: resolvedReportDirectory, htmlPath, jsonPath };
-  return withOutputLocks([resolvedSvgPath, htmlPath, jsonPath], options, async lockedOptions => {
+  return withOutputLocks(paths, options, async lockedOptions => {
     try {
-      const { profile, snapshot, scoringOptions } = await collectGitHubRenderInput(normalizedUsername, lockedOptions);
-      const report = evaluateSnapshot(snapshot, scoringOptions);
-      assertSufficientEvidence(profile, report.profile);
+      let report;
+      let stats;
+      const extra: Array<{ path: string; content: string }> = [];
+      if (incremental) {
+        const forceRefresh = options.refreshMode === "force-refresh";
+        let cache = "";
+        if (!forceRefresh) {
+          try {
+            cache = await fs.readFile(cachePath, "utf8", options.signal);
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          }
+        }
+        const result = await refreshGitHub({ ...lockedOptions, username: normalizedUsername, cache, forceRefresh });
+        report = result.report;
+        stats = result.stats;
+        assertSufficientEvidence(profileFromSnapshot(result.snapshot), report.profile);
+        extra.push({ path: cachePath, content: result.cache },
+          { path: snapshotPath, content: JSON.stringify(result.snapshot, null, 2) + "\n" });
+      } else {
+        const { profile, snapshot, scoringOptions } = await collectGitHubRenderInput(normalizedUsername, lockedOptions);
+        report = evaluateSnapshot(snapshot, scoringOptions);
+        assertSufficientEvidence(profile, report.profile);
+      }
       await writeTextFilesAsSet([
+        ...extra,
         { path: resolvedSvgPath, content: renderUserSignalCard(report, lockedOptions) },
         { path: htmlPath, content: renderStaticReportHtml(report) },
         { path: jsonPath, content: `${JSON.stringify(report, null, 2)}\n` }
       ], undefined, lockedOptions);
-      return { ok: true, username: report.profile.username, ...destinations, fallback: false };
+      return { ok: true, username: report.profile.username, ...destinations, ...(stats ? { stats } : {}), fallback: false };
     } catch (error) {
       const failure = await recoverGitHubOutput(error, {
-        paths: [resolvedSvgPath, htmlPath, jsonPath],
+        paths,
         unknownErrorMessage: "unknown GitHub artifact render failure",
         fallbackLabel: "Fallback artifact",
         writeFallback: (message, recoveryOptions) => tryWriteTextFilesAsSet([
@@ -90,11 +122,18 @@ function resolveRequiredGitHubUsername(username: string): string {
 }
 
 async function main(args: readonly string[]): Promise<void> {
-  const parsed = parseArgs(args);
+  const isMode = (arg: string) => arg === "--incremental" || arg === "--force-refresh";
+  const modes = args.filter(isMode);
+  const parsed = parseArgs(args.filter(arg => !isMode(arg)));
+  if (modes.length > 1 || (modes.length && parsed.ok && parsed.privateLocal)) {
+    console.error("Choose a single refresh mode. Private-local collection only supports full mode.");
+    process.exitCode = 2;
+    return;
+  }
   if (parsed.ok === false) {
     console.error(parsed.message);
     console.error(
-      "Usage: bun src/cli/render-github-artifacts.ts <github-username> <output.svg> <report-output-directory> [--layout compact|detailed] [--token <token>] [--private-local] [--max-repositories-scanned <n>] [--max-repositories-scored <n>] [--activity-window-days <n>] [--max-api-requests <n>]"
+      "Usage: bun src/cli/render-github-artifacts.ts <github-username> <output.svg> <report-output-directory> [--layout compact|detailed] [--incremental|--force-refresh] [--token <token>] [--private-local] [--max-repositories-scanned <n>] [--max-repositories-scored <n>] [--activity-window-days <n>] [--max-api-requests <n>]"
     );
     process.exitCode = 2;
     return;
@@ -102,6 +141,7 @@ async function main(args: readonly string[]): Promise<void> {
 
   const result = await renderGitHubArtifacts(parsed.username, parsed.svgOutputPath, parsed.reportOutputDirectory, {
     layout: parsed.layout,
+    refreshMode: modes[0] === "--incremental" ? "incremental" : modes.length ? "force-refresh" : "full",
     privateLocal: parsed.privateLocal,
     ...(parsed.token === undefined ? {} : { token: parsed.token }),
     policy: buildGitHubCollectorPolicyFromCli(parsed)
@@ -118,6 +158,7 @@ async function main(args: readonly string[]): Promise<void> {
   if (parsed.privateLocal) {
     console.error(`Buildmarks private-local warning: ${privateLocalPublicCommitWarning}`);
   }
+  if (result.stats) console.log(JSON.stringify(result.stats));
   console.log(`Buildmarks GitHub SVG written: ${result.svgPath}`);
   console.log(`Buildmarks GitHub report written: ${result.htmlPath}`);
   console.log(`Buildmarks GitHub JSON written: ${result.jsonPath}`);
