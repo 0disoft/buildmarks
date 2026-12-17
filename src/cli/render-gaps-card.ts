@@ -1,15 +1,10 @@
-import { isOutputSafetyError } from "./output-errors.js";
-import { readProfileSource, resolveFileSystem } from "./file-system";
-import { throwIfCancelled } from "../shared/cancellation";
-import { dirname } from "node:path";
+import { renderLocalCard } from "./local-card-runtime.js";
 import { renderFallbackCard, renderSignalGapsCard } from "../legacy.js";
 import { isOptionLikeArgument, unknownOptionMessage } from "./args";
-import { assertInputNotReplaced, runLocalRenderCli } from "./input-output";
+import { runLocalRenderCli } from "./input-output";
 import { evaluateSnapshot } from "../evaluation/report.js";
-import { readAnalysisInput } from "../snapshot/snapshot.js";
 import type { LocalRenderOptions } from "./local-render-options";
 import { isMainModule } from "./main";
-import { appendWriteFailure, resolveRequiredPath, tryWriteTextFile, writeTextFileAtomically } from "./write-output";
 
 export interface RenderGapsCardFileResult {
   ok: boolean;
@@ -24,45 +19,13 @@ export async function renderGapsCardFile(
   outputPath: string,
   options: LocalRenderOptions = {}
 ): Promise<RenderGapsCardFileResult> {
-  throwIfCancelled(options.signal);
-  const fs = resolveFileSystem(options.fileSystem);
-  const resolvedInputPath = resolveRequiredPath(inputPath, "Profile JSON path");
-  const resolvedOutputPath = resolveRequiredPath(outputPath, "Output SVG path");
-  await assertInputNotReplaced(resolvedInputPath, [resolvedOutputPath], options);
-
-  throwIfCancelled(options.signal);
-  await fs.mkdir(dirname(resolvedOutputPath), { recursive: true });
-
-  try {
-    const rawInput = await readProfileSource(resolvedInputPath, options);
-    throwIfCancelled(options.signal);
-    const snapshot = readAnalysisInput(JSON.parse(rawInput));
-    const report = evaluateSnapshot(snapshot, options).gaps;
-    const svg = renderSignalGapsCard(report, options);
-
-    await writeTextFileAtomically(resolvedOutputPath, svg, options);
-
-    return {
-      ok: true,
-      inputPath: resolvedInputPath,
-      outputPath: resolvedOutputPath,
-      fallback: false
-    };
-  } catch (error) {
-    if (isOutputSafetyError(error)) throw error;
-    throwIfCancelled(options.signal);
-    const message = error instanceof Error ? error.message : "unknown gaps render failure";
-    const svg = renderFallbackCard("Buildmarks couldn't generate project suggestions right now");
-    const writeError = await tryWriteTextFile(resolvedOutputPath, svg, options);
-
-    return {
-      ok: false,
-      inputPath: resolvedInputPath,
-      outputPath: resolvedOutputPath,
-      fallback: true,
-      error: appendWriteFailure(message, "Fallback SVG", writeError)
-    };
-  }
+  return renderLocalCard(inputPath, outputPath, options, {
+    render(snapshot) {
+      return renderSignalGapsCard(evaluateSnapshot(snapshot, options).gaps, options);
+    },
+    fallback: () => renderFallbackCard("Buildmarks couldn't generate project suggestions right now"),
+    unknownError: "unknown gaps render failure"
+  });
 }
 
 async function main(args: readonly string[]): Promise<void> {

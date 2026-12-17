@@ -1,20 +1,14 @@
-import { isOutputSafetyError } from "./output-errors.js";
-import { readProfileSource, resolveFileSystem } from "./file-system";
-import { throwIfCancelled } from "../shared/cancellation";
-import { dirname } from "node:path";
+import { renderLocalCard } from "./local-card-runtime.js";
 import { isOptionLikeArgument, unknownOptionMessage } from "./args";
 import { parseCardLayoutOptions } from "./card-options";
-import { assertInputNotReplaced, runLocalRenderCli } from "./input-output";
+import { runLocalRenderCli } from "./input-output";
 import { isMainModule } from "./main";
-import { appendWriteFailure, resolveRequiredPath, tryWriteTextFile, writeTextFileAtomically } from "./write-output";
-import { readAnalysisInput } from "../snapshot/snapshot.js";
 import type { LocalRenderOptions } from "./local-render-options";
 export { parseProfileInput } from "./profile-input";
 import {
   renderFallbackCard,
   renderUserSignalCard,
-  evaluateSnapshot,
-  type RenderCardOptions
+  evaluateSnapshot
 } from "../index.js";
 
 export interface RenderCardFileOptions extends LocalRenderOptions {}
@@ -32,45 +26,13 @@ export async function renderCardFile(
   outputPath: string,
   options: RenderCardFileOptions = {}
 ): Promise<RenderCardFileResult> {
-  throwIfCancelled(options.signal);
-  const fs = resolveFileSystem(options.fileSystem);
-  const resolvedInputPath = resolveRequiredPath(inputPath, "Profile JSON path");
-  const resolvedOutputPath = resolveRequiredPath(outputPath, "Output SVG path");
-  await assertInputNotReplaced(resolvedInputPath, [resolvedOutputPath], options);
-
-  throwIfCancelled(options.signal);
-  await fs.mkdir(dirname(resolvedOutputPath), { recursive: true });
-
-  try {
-    const rawInput = await readProfileSource(resolvedInputPath, options);
-    throwIfCancelled(options.signal);
-    const snapshot = readAnalysisInput(JSON.parse(rawInput));
-    const report = evaluateSnapshot(snapshot, options);
-    const svg = renderUserSignalCard(report, options);
-
-    await writeTextFileAtomically(resolvedOutputPath, svg, options);
-
-    return {
-      ok: true,
-      inputPath: resolvedInputPath,
-      outputPath: resolvedOutputPath,
-      fallback: false
-    };
-  } catch (error) {
-    if (isOutputSafetyError(error)) throw error;
-    throwIfCancelled(options.signal);
-    const message = error instanceof Error ? error.message : "unknown render failure";
-    const svg = renderFallbackCard("Buildmarks couldn't generate this report right now", options);
-    const writeError = await tryWriteTextFile(resolvedOutputPath, svg, options);
-
-    return {
-      ok: false,
-      inputPath: resolvedInputPath,
-      outputPath: resolvedOutputPath,
-      fallback: true,
-      error: appendWriteFailure(message, "Fallback SVG", writeError)
-    };
-  }
+  return renderLocalCard(inputPath, outputPath, options, {
+    render(snapshot) {
+      return renderUserSignalCard(evaluateSnapshot(snapshot, options), options);
+    },
+    fallback: () => renderFallbackCard("Buildmarks couldn't generate this report right now", options),
+    unknownError: "unknown render failure"
+  });
 }
 
 async function main(args: readonly string[]): Promise<void> {

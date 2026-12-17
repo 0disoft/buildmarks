@@ -1,7 +1,4 @@
-import { isOutputSafetyError } from "./output-errors.js";
-import { readProfileSource, resolveFileSystem } from "./file-system";
-import { throwIfCancelled } from "../shared/cancellation";
-import { dirname } from "node:path";
+import { renderLocalCard } from "./local-card-runtime.js";
 import {
   renderFallbackCard,
   renderRepositorySignalCard,
@@ -9,12 +6,11 @@ import {
   type RepositoryInput
 } from "../legacy.js";
 import { isOptionLikeArgument, unknownOptionMessage } from "./args";
-import { assertInputNotReplaced, runLocalRenderCli } from "./input-output";
-import { readAnalysisInput, profileFromSnapshot } from "../snapshot/snapshot.js";
+import { runLocalRenderCli } from "./input-output";
+import { profileFromSnapshot } from "../snapshot/snapshot.js";
 import type { LocalRenderOptions } from "./local-render-options";
 import { resolveEvaluationTime } from "../shared/evaluation-time";
 import { isMainModule } from "./main";
-import { appendWriteFailure, resolveRequiredPath, tryWriteTextFile, writeTextFileAtomically } from "./write-output";
 
 export interface RenderRepoCardFileResult {
   ok: boolean;
@@ -31,52 +27,21 @@ export async function renderRepoCardFile(
   outputPath: string,
   options: LocalRenderOptions = {}
 ): Promise<RenderRepoCardFileResult> {
-  throwIfCancelled(options.signal);
-  const fs = resolveFileSystem(options.fileSystem);
-  const resolvedInputPath = resolveRequiredPath(inputPath, "Profile JSON path");
-  const resolvedOutputPath = resolveRequiredPath(outputPath, "Output SVG path");
-  await assertInputNotReplaced(resolvedInputPath, [resolvedOutputPath], options);
+  const result = await renderLocalCard(inputPath, outputPath, options, {
+    render(snapshot) {
+      const profile = profileFromSnapshot(snapshot);
+      const repository = findRepository(profile.repositories, repositoryRef);
+      if (repository === null) {
+        throw new Error(`repository ${repositoryRef} was not found in profile input`);
+      }
 
-  throwIfCancelled(options.signal);
-  await fs.mkdir(dirname(resolvedOutputPath), { recursive: true });
-
-  try {
-    const rawInput = await readProfileSource(resolvedInputPath, options);
-    throwIfCancelled(options.signal);
-    const profile = profileFromSnapshot(readAnalysisInput(JSON.parse(rawInput)));
-    const repository = findRepository(profile.repositories, repositoryRef);
-    if (repository === null) {
-      throw new Error(`repository ${repositoryRef} was not found in profile input`);
-    }
-
-    const report = scoreRepository(repository, { now: resolveEvaluationTime(options.now, profile.generatedAt) });
-    const svg = renderRepositorySignalCard(report, options);
-
-    await writeTextFileAtomically(resolvedOutputPath, svg, options);
-
-    return {
-      ok: true,
-      inputPath: resolvedInputPath,
-      outputPath: resolvedOutputPath,
-      repository: repositoryRef,
-      fallback: false
-    };
-  } catch (error) {
-    if (isOutputSafetyError(error)) throw error;
-    throwIfCancelled(options.signal);
-    const message = error instanceof Error ? error.message : "unknown repository render failure";
-    const svg = renderFallbackCard("Buildmarks couldn't generate this repository report right now");
-    const writeError = await tryWriteTextFile(resolvedOutputPath, svg, options);
-
-    return {
-      ok: false,
-      inputPath: resolvedInputPath,
-      outputPath: resolvedOutputPath,
-      repository: repositoryRef,
-      fallback: true,
-      error: appendWriteFailure(message, "Fallback SVG", writeError)
-    };
-  }
+      const report = scoreRepository(repository, { now: resolveEvaluationTime(options.now, profile.generatedAt) });
+      return renderRepositorySignalCard(report, options);
+    },
+    fallback: () => renderFallbackCard("Buildmarks couldn't generate this repository report right now"),
+    unknownError: "unknown repository render failure"
+  });
+  return { ...result, repository: repositoryRef };
 }
 
 async function main(args: readonly string[]): Promise<void> {
