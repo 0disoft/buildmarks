@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { analyzeHistory, defaultPolicy, importLegacyProfile, renderHistoryCard, renderHistoryHtml } from "../src/index";
+import { analyzeHistory, updateHistory, defaultPolicy, importLegacyProfile, renderHistoryCard, renderHistoryHtml } from "../src/index";
 import { privateLocalSignalVisibility } from "../src/legacy";
 import { runOffline } from "../src/cli/offline";
 
@@ -138,4 +138,25 @@ test("history CLI appends, reuses identical input, rejects conflicts and preserv
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("history reuses identical intervals and invalidates both neighbors of an edited point", () => {
+  const days = Array.from({ length: 6 }, (_, i) => snapshot(i + 1));
+  const cold = updateHistory(days.slice(0, 5));
+  expect(cold.stats.evaluations).toBe(9);
+  const warm = updateHistory(days, defaultPolicy, cold.cache);
+  expect(warm.stats).toEqual({ evaluations: 2, reusedIntervals: 4 });
+  expect(warm.report).toEqual(analyzeHistory(days));
+  expect(updateHistory(days, defaultPolicy, warm.cache).stats.evaluations).toBe(0);
+  days[2] = snapshot(3, [{ ...base, hasCi: false }]);
+  const edited = updateHistory(days, defaultPolicy, warm.cache);
+  expect(edited.stats.reusedIntervals).toBe(3);
+  expect(edited.report).toEqual(analyzeHistory(days));
+  for (const bad of ["{", warm.cache.replace("sha256:", "corrupt:")]) {
+    expect(updateHistory(days, defaultPolicy, bad).stats.evaluations).toBe(11);
+  }
+  const policy = { ...defaultPolicy, id: "changed" };
+  const changed = updateHistory(days, policy, warm.cache);
+  expect(changed.stats.reusedIntervals).toBe(0);
+  expect(changed.report).toEqual(analyzeHistory(days, policy));
 });

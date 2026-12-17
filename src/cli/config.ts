@@ -1,3 +1,4 @@
+import { reportMode } from "../evaluation/export.js";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { isMissingOptionValue } from "./args.js";
@@ -8,8 +9,8 @@ const commands = {
   init: ["username", "out", "no-workflow"],
   doctor: ["username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode"],
   collect: ["username", "out", "token", "private-local"],
-  refresh: ["username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode", "no-history"],
-  evaluate: ["out", "layout", "theme", "policy", "project-policies", "project", "at", "demo"],
+  refresh: ["report-mode", "username", "out", "layout", "theme", "policy", "project-policies", "store", "token", "private-local", "mode", "no-history"],
+  evaluate: ["report-mode", "out", "layout", "theme", "policy", "project-policies", "project", "at", "demo"],
   compare: ["out", "before", "after", "at"],
   history: ["out", "previous", "store", "policy"],
   simulate: ["repo", "add", "out", "policy", "project-policies", "at"],
@@ -134,7 +135,7 @@ export async function resolveCommand(args: readonly string[]) {
   if (command === "refresh" && flags.has("store") && flags.has("no-history")) throw new Error("Conflicting history options");
   const autoHistory = command === "refresh" && !flags.has("no-history") && (config.history === true || flags.has("store"));
   const snapshot = join(output, "buildmarks-snapshot.json");
-  return { command, configPath, root, flags, files, username, output, store, mode, card, autoHistory, collector,
+  return { command, exportMode: reportMode(flags.get("report-mode")), configPath, root, flags, files, username, output, store, mode, card, autoHistory, collector,
     token, privateLocal, snapshot, input: !accountCommand && positional ? resolve(positional) : snapshot } as const;
 }
 

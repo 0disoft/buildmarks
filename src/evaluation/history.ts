@@ -5,7 +5,9 @@ import type { ObservationSnapshot } from "../snapshot/snapshot.js";
 import { compilePolicy, defaultPolicy, type EvaluationPolicy } from "./policy.js";
 import { parseInstant, replaySnapshot } from "./replay.js";
 import type { RepositoryEvaluation } from "./report.js";
-import type { RecordedReport } from "./digest.js";
+import { buildmarksVersion } from "../shared/version.js";
+import { scoringMethodologyVersion } from "../shared/types.js";
+import { digest, type RecordedReport } from "./digest.js";
 
 function scoreChange(before: number | null, after: number | null) {
   return { before, after, delta: before === null || after === null ? null : after - before };
@@ -111,7 +113,37 @@ function interval(previous: RecordedReport, aligned: RecordedReport, current: Re
   };
 }
 
+type Point = ReturnType<typeof point>;
+type Interval = ReturnType<typeof interval>;
+interface HistoryCache {
+  scope: string;
+  points: Point[];
+  intervals: Interval[];
+  last: RecordedReport;
+}
+
+function readCache(raw: string | undefined, scope: string): HistoryCache | undefined {
+  if (!raw) return;
+  try {
+    const { data, checksum } = JSON.parse(raw) as { data: HistoryCache; checksum: string };
+    if (data.scope === scope && digest(data) === checksum && data.points.length === data.intervals.length + 1 &&
+        data.last.reproduction.snapshotHash === data.points.at(-1)?.snapshotHash) return data;
+  } catch {
+    // A damaged cache is disposable. Snapshot validation is independent.
+  }
+}
+
 export function analyzeHistory(snapshots: readonly ObservationSnapshot[], policy: EvaluationPolicy = defaultPolicy) {
+  return calculateHistory(snapshots, policy).report;
+}
+
+export function updateHistory(snapshots: readonly ObservationSnapshot[], policy: EvaluationPolicy = defaultPolicy, cache?: string) {
+  const { report, stats, last, scope } = calculateHistory(snapshots, policy, cache);
+  const data: HistoryCache = { scope, points: report.points, intervals: report.intervals, last };
+  return { report, stats, cache: JSON.stringify({ data, checksum: digest(data) }) };
+}
+
+function calculateHistory(snapshots: readonly ObservationSnapshot[], policy: EvaluationPolicy, cache?: string) {
   const first = snapshots[0];
   if (!first) throw new Error("History requires at least one snapshot");
   const visibility = first.signalVisibility?.reportVisibility ?? "public-safe";
@@ -132,25 +164,49 @@ export function analyzeHistory(snapshots: readonly ObservationSnapshot[], policy
     seen.add(snapshot.snapshotId);
     return { snapshot, time: parseInstant(snapshot.collectedAt).getTime() };
   }).sort((a, b) => a.time - b.time);
+  const policyHash = digest(policy);
+  const scope = digest({ format: 1, policyHash, buildmarksVersion, scoringMethodologyVersion, visibility,
+    account: first.username.trim().toLowerCase() });
+  const saved = readCache(cache, scope);
+  const priorPoints = new Map(saved?.points.map(item => [item.snapshotHash, item]));
+  const priorIntervals = new Map(saved?.intervals.map((item, index) =>
+    [saved!.points[index]!.snapshotHash + saved!.points[index + 1]!.snapshotHash, item]));
+  const stats = { evaluations: 0, reusedIntervals: 0 };
+  const points: Point[] = [];
+  const intervals: Interval[] = [];
   const settings = { policy, includeTrace: false };
-  let prior = ordered[0]!.snapshot;
-  let previous = replaySnapshot(prior, settings);
-  const points = [point(previous)];
-  const intervals = [];
-  for (const { snapshot, time } of ordered.slice(1)) {
-    if (time === Date.parse(previous.profile.generatedAt)) throw new Error("Conflicting collection times");
-    const current = replaySnapshot(snapshot, settings);
-    const aligned = replaySnapshot(prior, { ...settings, now: new Date(time) });
-    intervals.push(interval(previous, aligned, current, weights));
-    points.push(point(current));
-    prior = snapshot;
+  let previous: RecordedReport | undefined;
+  function evaluate(snapshot: ObservationSnapshot, time: number) {
+    stats.evaluations++;
+    return replaySnapshot(snapshot, { ...settings, now: new Date(time) });
+  }
+  for (const [index, { snapshot, time }] of ordered.entries()) {
+    const prior = ordered[index - 1];
+    if (prior?.time === time) throw new Error("Conflicting collection times");
+    const hash = saved ? digest(snapshot) : "";
+    const cachedPoint = priorPoints.get(hash);
+    const cachedInterval = prior && priorIntervals.get(points[index - 1]!.snapshotHash + hash);
+    let current = saved?.last.reproduction.snapshotHash === hash ? saved.last : undefined;
+    if (!cachedPoint || (prior && !cachedInterval) || index === ordered.length - 1) {
+      current ??= evaluate(snapshot, time);
+    }
+    if (cachedInterval) {
+      intervals.push(cachedInterval);
+      stats.reusedIntervals++;
+    } else if (prior) {
+      const original = previous ?? evaluate(prior.snapshot, prior.time);
+      intervals.push(interval(original, evaluate(prior.snapshot, time), current!, weights));
+    }
+    points.push(cachedPoint ?? point(current!));
     previous = current;
   }
-  return {
-    schemaVersion: "buildmarks-history/v1" as const, username: previous.profile.username, visibility,
-    engineVersion: previous.reproduction.engineVersion, methodologyVersion: previous.methodologyVersion,
-    policy: previous.policy, policyHash: previous.reproduction.policyHash, points, intervals
+  const last = previous!;
+  const report = {
+    schemaVersion: "buildmarks-history/v1" as const, username: last.profile.username, visibility,
+    engineVersion: buildmarksVersion, methodologyVersion: scoringMethodologyVersion,
+    policy: last.policy, policyHash, points, intervals
   };
+  return { report, last, scope, stats };
 }
 
 export type HistoryReport = ReturnType<typeof analyzeHistory>;

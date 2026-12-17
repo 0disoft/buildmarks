@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { digest } from "../evaluation/digest.js";
-import { analyzeHistory } from "../evaluation/history.js";
+import { analyzeHistory, updateHistory } from "../evaluation/history.js";
 import { parseInstant } from "../evaluation/replay.js";
 import type { EvaluationPolicy } from "../evaluation/policy.js";
 import { renderHistoryCard } from "../renderer/svg.js";
@@ -40,11 +40,23 @@ export async function runHistory(input: string, snapshot: ObservationSnapshot, o
   if (policyPath) inputs.push(policyPath);
 
   async function publish(snapshots: ObservationSnapshot[], archive?: string) {
-    const result = analyzeHistory(snapshots, policy);
+    const cachePath = store ? join(root, ".history-cache.json") : undefined;
+    let cache: string | undefined;
+    if (cachePath) {
+      try {
+        cache = await readFile(cachePath, "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+    }
+    const updated = cachePath ? updateHistory(snapshots, policy, cache) : undefined;
+    const result = updated?.report ?? analyzeHistory(snapshots, policy);
     const destinations = archive ? [...outputs, archive] : outputs;
+    if (cachePath) destinations.push(cachePath);
     for (const path of inputs) await assertInputNotReplaced(path, destinations);
     const contents = [renderHistoryHtml(result), JSON.stringify(result, null, 2) + "\n", renderHistoryCard(result)];
     if (archive) contents.push(JSON.stringify(snapshot, null, 2) + "\n");
+    if (updated) contents.push(updated.cache);
     await mkdir(directory, { recursive: true });
     await writeTextFilesAsSet(destinations.map((path, index) => ({ path, content: contents[index]! })));
     return outputs.join("\n");

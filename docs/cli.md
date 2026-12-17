@@ -1,6 +1,6 @@
 # Buildmarks CLI
 
-Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.8.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
+Use Node.js 22 or later. Install locally with `npm install -D buildmarks@1.9.0` and run `npx buildmarks --help`. From source, use `bun src/cli/buildmarks.ts` instead of `npx buildmarks`.
 
 ## First run
 
@@ -63,3 +63,21 @@ Replace the ID with the one under the project name. Supply an optional snapshot 
 Supported additions are `readme`, `license`, `usageGuide`, `ci`, `tests`, `changelog`, `contributing`, `codeOfConduct`, `securityPolicy`, `releases`, `demoOrDocs`, `packageArtifact` and `examples`. Missing observations cannot be assumed false. Examples require measured file counts. Adding an existing signal has no effect.
 
 The report's optional `improvements` array groups measured failures by repository ID and action. Each delta estimates the common repository score change for one addition. A null delta means scores cannot be compared. Related checks can require several additions, so individual estimates do not add up to the combined change. Ranking uses delta, then the number of newly met checks, then estimated effort. Effort is a heuristic. The existing `gaps` field remains the featured summary.
+
+## Report modes and history reuse
+
+`evaluate` and `refresh` accept `--report-mode full|standard|summary|archive`. The default full mode writes `buildmarks-report.json` using report v2. For example, `buildmarks evaluate --demo --report-mode summary` writes `buildmarks-report-summary.json` in the demo folder. HTML and SVG use the full evaluation in every mode. Compact modes leave any earlier full JSON file untouched. Use full mode before verifying a new snapshot.
+
+The library equivalent is `exportReport(report, mode)`. The [lightweight schema](../schemas/buildmarks-export-v1.schema.json) covers three modes.
+
+| Mode | Contents |
+| --- | --- |
+| standard | Profile, projects, shared criterion definitions, check results and improvements |
+| summary | Profile, area assessments, selection, scope and limitations |
+| archive | Profile, projects, definitions, check results, policies and source record when available |
+
+Each check stores the zero-based definition index, applicability, observed value, awarded points and available points in that order. Null observations stay null. The archive source record refers to the original full report. Keep snapshots and full reports for independent replay. Compact exports cannot replace snapshots in the history store.
+
+`history --store` maintains a disposable `.history-cache.json` per account and visibility. Existing snapshots are still read and hashed. Matching adjacent hashes reuse intervals. Engine, methodology or policy changes force recalculation. Keep caches in trusted local storage with the same access restrictions as the input snapshots. A checksum detects accidental damage and does not authenticate the writer.
+
+Library callers can pass the previous cache string to `updateHistory(snapshots, policy, cache)` and save the new `cache` after accepting the `report`. The returned `stats` count evaluations and reused intervals. `analyzeHistory` remains the full calculation.

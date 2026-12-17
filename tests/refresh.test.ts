@@ -90,25 +90,35 @@ test("push, rename and branch changes invalidate details but preserve input orde
   expect(mixed.report).toEqual(evaluateSnapshot(mixed.snapshot));
 });
 
-test("corruption, forced refresh, policy changes and clock rollback bypass cached values", async () => {
+test("corruption, forced refresh and clock rollback bypass cached values", async () => {
   const { options } = github(1);
   const { cache } = await refreshGitHub(options);
   for (const override of [{ cache: "{" }, { cache: cache.replace("sha256:", "broken:") },
-    { cache, forceRefresh: true }, { cache, now: at(-1) },
-    { cache, evaluationPolicy: { ...defaultPolicy, id: "custom" } }]) {
+    { cache, forceRefresh: true }, { cache, now: at(-1) }]) {
     const result = await refreshGitHub({ ...options, ...override });
     expect(result.stats.requests).toBe(6);
     expect(result.stats.reusedCriteria).toBe(0);
   }
 });
 
-test("project assignments invalidate the cache and survive a warm refresh and verification", async () => {
+test("profile policy changes reuse observations but recalculate checks", async () => {
+  const { options } = github(2);
+  const { cache } = await refreshGitHub(options);
+  const policy = { ...defaultPolicy, id: "custom", criteria: defaultPolicy.criteria.slice(1) };
+  const changed = await refreshGitHub({ ...options, cache, evaluationPolicy: policy });
+  expect(changed.stats).toMatchObject({ requests: 1, fileHits: 2, releaseHits: 2, reusedCriteria: 0 });
+  expect(changed.report).toEqual(evaluateSnapshot(changed.snapshot, { policy }));
+});
+
+test("project assignments reuse observations and shared criteria across refreshes", async () => {
   const { options } = github(1);
   const initial = await refreshGitHub(options);
   const projectPolicies = { schemaVersion: "buildmarks-project-policies/v1" as const,
     byRepository: { "github:1": "developer-tool" } };
   const changed = await refreshGitHub({ ...options, projectPolicies, cache: initial.cache });
-  expect(changed.stats.requests).toBe(6);
+  expect(changed.stats.requests).toBe(1);
+  expect(changed.stats.reusedCriteria).toBe(changed.stats.totalCriteria);
+  expect(changed.report).toEqual(evaluateSnapshot(changed.snapshot, { projectPolicies }));
   const warm = await refreshGitHub({ ...options, projectPolicies, cache: changed.cache });
   expect(warm.stats.requests).toBe(1);
   expect(warm.report.evaluations[0]!.project!.policyId).toBe("developer-tool");
@@ -219,6 +229,9 @@ test("CLI collects only a snapshot, then refreshes reports and optional history 
     expect(await run("refresh")).toContain("buildmarks-history.html");
     expect(await Bun.file(join(output, ".buildmarks-cache.json")).exists()).toBe(true);
     expect(await run("verify")).toContain("Verified");
+    const compact = await run("refresh", "--no-history", "--report-mode", "archive", "--theme", "dark");
+    expect(compact).toContain("buildmarks-report-archive.json");
+    expect(compact).toContain('"requests":1');
     expect(await run("refresh", "--mode", "full", "--no-history")).not.toContain("history.html");
     expect(await run("verify")).toContain("Verified");
   } finally {

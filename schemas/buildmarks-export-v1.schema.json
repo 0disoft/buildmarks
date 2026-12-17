@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Buildmarks lightweight export",
+  "type": "object",
+  "required": ["schemaVersion", "mode", "snapshotId", "methodologyVersion", "username", "generatedAt", "visibility", "assessment", "dimensions", "selection", "status", "limitations"],
+  "properties": {
+    "schemaVersion": { "const": "buildmarks-export/v1" },
+    "mode": { "enum": ["standard", "summary", "archive"] },
+    "snapshotId": { "type": "string" },
+    "methodologyVersion": { "type": "string" },
+    "username": { "type": "string" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "visibility": { "enum": ["public-safe", "private-local"] },
+    "assessment": { "type": "object", "required": ["score", "coverage"] },
+    "dimensions": { "type": "object" },
+    "selection": { "type": "object" },
+    "status": { "enum": ["confirmed", "provisional", "unavailable"] },
+    "limitations": { "type": "array", "items": { "type": "string" } },
+    "definitions": {
+      "type": "array", "uniqueItems": true,
+      "items": {
+        "type": "object", "required": ["id", "dimension", "basis"],
+        "properties": { "id": { "type": "string" }, "dimension": { "type": "string" }, "basis": { "type": "string" } }
+      }
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["id", "owner", "name", "kind", "assessment", "checks"],
+        "properties": {
+          "id": { "type": "string" }, "owner": { "type": "string" }, "name": { "type": "string" },
+          "kind": { "type": "string" }, "assessment": { "type": "object" },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "array", "minItems": 5, "maxItems": 5,
+              "prefixItems": [
+                { "type": "integer", "minimum": 0 },
+                { "enum": ["applicable", "not-applicable", "unavailable"] },
+                { "type": ["boolean", "null"] },
+                { "type": "number" }, { "type": "number" }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "views": { "type": "object" },
+    "improvements": { "type": "array" },
+    "policy": { "type": "object" },
+    "projectPolicies": { "type": "object" },
+    "sourceRecord": { "type": "object" }
+  },
+  "oneOf": [
+    { "properties": { "mode": { "const": "summary" }, "projects": false, "definitions": false } },
+    { "properties": { "mode": { "const": "standard" } }, "required": ["definitions", "projects", "views", "improvements"] },
+    { "properties": { "mode": { "const": "archive" } }, "required": ["definitions", "projects", "views", "policy"] }
+  ],
+  "additionalProperties": false
+}

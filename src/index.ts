@@ -1,3 +1,4 @@
+export { exportReport, type ReportMode } from "./evaluation/export.js";
 export { simulateImprovements } from "./evaluation/simulation.js";
 export type { Improvement } from "./evaluation/improvements.js";
 import { collectPublicGitHubProfile, collectOwnerSuppliedGitHubProfile,
@@ -22,7 +23,7 @@ export type { RecordedReport, Reproduction } from "./evaluation/digest.js";
 export { replaySnapshot, verifyEvaluation, verifyEvaluationDetailed, type DetailedVerificationResult, type VerificationPolicies, type VerificationResult } from "./evaluation/replay.js";
 export { comparePolicies, type ComparisonOptions, type PolicyComparison } from "./evaluation/comparison.js";
 export { renderPolicyComparisonHtml } from "./reporter/comparison.js";
-export { analyzeHistory, type HistoryReport } from "./evaluation/history.js";
+export { analyzeHistory, updateHistory, type HistoryReport } from "./evaluation/history.js";
 export { renderHistoryHtml } from "./reporter/history.js";
 export { renderProjectPolicyCard, renderHistoryCard } from "./renderer/svg.js";
 export { migrateLegacyInput } from "./migration/legacy-v0.js";

@@ -6,6 +6,13 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.9.0 - 2026-12-18
+
+- Reuse verified history intervals and the last evaluation on append. Keep snapshot files and history v1 unchanged.
+- Add standard, summary and archive JSON exports alongside the default full report v2 format.
+- Keep fresh public observations across scoring policy changes and reuse shared checks when only project policies change.
+- Support detailed replay of 1.8.0 reports.
+
 ## v1.8.0 - 2026-12-18
 
 - Explore all evaluated projects in static reports. Filter by name, scope, kind, area and decision, and jump to individual checks.

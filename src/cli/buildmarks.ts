@@ -25,6 +25,7 @@ Usage: buildmarks <command> [options]
   simulate [snapshot]   Preview --repo id --add ci,tests [--at ISO] without writing files
   verify [snapshot]     Replay and verify [--report file] [--detailed]
 
+Evaluate and refresh: --report-mode full|standard|summary|archive
 Settings: --config file, --out directory, --policy file, --project-policies file
 Card: --layout compact|detailed, --theme auto|dark|light
 Collection: --token value, --private-local, --max-api-requests N,
@@ -50,7 +51,7 @@ async function live(settings: CommandSettings, fetcher?: GitHubCollectorFetch) {
   }
   const policies = await readPolicies(settings);
   const result = await renderGitHubArtifacts(username, join(output, "buildmarks.svg"), output, {
-    ...options, ...settings.card, saveSnapshot: true, refreshMode: settings.mode,
+    ...options, ...settings.card, saveSnapshot: true, exportMode: settings.exportMode, refreshMode: settings.mode,
     ...(policies.policy ? { evaluationPolicy: policies.policy } : {}),
     ...(policies.projectPolicies ? { projectPolicies: policies.projectPolicies } : {})
   });
@@ -101,7 +102,7 @@ export async function runBuildmarks(args: readonly string[], fetcher?: GitHubCol
   if (flags.has("detailed")) offline.push("--detailed");
   if (command === "history") offline.push(...historyArgs(settings));
   for (const [key, path] of files) offline.push("--" + key, path);
-  for (const key of ["before", "after", "at", "project"]) {
+  for (const key of ["before", "after", "at", "project", "report-mode"]) {
     const value = flags.get(key);
     if (value) offline.push("--" + key, value);
   }

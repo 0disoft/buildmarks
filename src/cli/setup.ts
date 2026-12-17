@@ -93,7 +93,8 @@ export async function checkDestinations(settings: CommandSettings) {
     names.push("buildmarks-snapshot.json");
   }
   if (command === "doctor" || command === "refresh" || command === "evaluate") {
-    names.push("buildmarks.svg", "buildmarks-report.html", "buildmarks-report.json");
+    names.push("buildmarks.svg", "buildmarks-report.html", settings.exportMode === "full"
+      ? "buildmarks-report.json" : "buildmarks-report-" + settings.exportMode + ".json");
     if (command === "doctor" || settings.flags.has("project")) names.push("buildmarks-project.svg");
     if (settings.mode !== "full" && command !== "evaluate") names.push(".buildmarks-cache.json");
   }

@@ -1,3 +1,4 @@
+import { exportReport, reportMode, type ReportMode } from "../evaluation/export.js";
 import { refreshGitHub } from "../collector/refresh.js";
 import { profileFromSnapshot } from "../snapshot/snapshot.js";
 import { withOutputLocks } from "./output-lock.js";
@@ -20,6 +21,7 @@ import { collectGitHubRenderInput, fallbackReportOutputs, githubRefreshFailureMe
 export interface RenderGitHubArtifactsOptions extends CollectPublicGitHubProfileOptions, RenderFileOptions, RenderCardOptions {
   privateLocal?: boolean;
   saveSnapshot?: boolean;
+  exportMode?: ReportMode;
   evaluationPolicy?: EvaluationPolicy;
   projectPolicies?: ProjectPolicySet;
   refreshMode?: "full" | "incremental" | "force-refresh";
@@ -50,7 +52,8 @@ export async function renderGitHubArtifacts(
   const resolvedSvgPath = resolveRequiredPath(svgOutputPath, "Output SVG path");
   const resolvedReportDirectory = resolveRequiredPath(reportOutputDirectory, "Output report directory");
   const htmlPath = join(resolvedReportDirectory, "buildmarks-report.html");
-  const jsonPath = join(resolvedReportDirectory, "buildmarks-report.json");
+  const mode = reportMode(options.exportMode);
+  const jsonPath = join(resolvedReportDirectory, mode === "full" ? "buildmarks-report.json" : "buildmarks-report-" + mode + ".json");
 
   throwIfCancelled(options.signal);
   await fs.mkdir(dirname(resolvedSvgPath), { recursive: true });
@@ -100,7 +103,7 @@ export async function renderGitHubArtifacts(
         ...extra,
         { path: resolvedSvgPath, content: renderUserSignalCard(report, lockedOptions) },
         { path: htmlPath, content: renderStaticReportHtml(report) },
-        { path: jsonPath, content: `${JSON.stringify(report, null, 2)}\n` }
+        { path: jsonPath, content: `${JSON.stringify(exportReport(report, mode), null, mode === "full" ? 2 : 0)}\n` }
       ], undefined, lockedOptions);
       return { ok: true, username: report.profile.username, ...destinations, ...(stats ? { stats } : {}), fallback: false };
     } catch (error) {

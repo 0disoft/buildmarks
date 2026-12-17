@@ -1,3 +1,4 @@
+import { exportReport, reportMode } from "../evaluation/export.js";
 import { runHistory } from "./history.js";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -32,7 +33,7 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
   if (detailed) flags.pop();
   const allowed = command === "history" ? ["--store", "--previous", "--policy", "--out"] :
     command === "verify" ? ["--report", "--policy", "--project-policies"] :
-    command === "evaluate" ? ["--policy", "--project-policies", "--project", "--out", "--at"] : ["--before", "--after", "--out", "--at"];
+    command === "evaluate" ? ["--report-mode", "--policy", "--project-policies", "--project", "--out", "--at"] : ["--before", "--after", "--out", "--at"];
   const options = new Map<string, string>();
   for (let i = 0; i < flags.length; i += 2) {
     const key = flags[i]!;
@@ -69,9 +70,10 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
       (checked.length ? " Matched external " + checked.join(" and ") + "." : " Used embedded policies.");
   }
   const directory = resolveRequiredPath(options.get("--out") ?? "out", "Output directory");
+  const mode = reportMode(options.get("--report-mode"));
   const base = command === "evaluate" ? "buildmarks-report" : "buildmarks-comparison";
   const htmlPath = join(directory, base + ".html");
-  const jsonPath = join(directory, base + ".json");
+  const jsonPath = join(directory, base + (mode === "full" ? "" : "-" + mode) + ".json");
   async function policy(key: string) {
     const path = options.get(key);
     if (!path) return undefined;
@@ -98,6 +100,7 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
       if (!repo?.project) throw new Error("No evaluated project policy for this repository ID");
       extra.push({ path: join(directory, "buildmarks-project.svg"), content: renderProjectPolicyCard(repo, card) });
     }
+    result = exportReport(result, mode);
   } else {
     const before = await policy("--before");
     const after = await policy("--after");
@@ -112,7 +115,7 @@ export async function runOffline(args: readonly string[], card?: RenderCardOptio
   await writeTextFilesAsSet([
     ...extra,
     { path: htmlPath, content: html },
-    { path: jsonPath, content: JSON.stringify(result, null, 2) + "\n" }
+    { path: jsonPath, content: JSON.stringify(result, null, mode === "full" ? 2 : 0) + "\n" }
   ]);
   return destinations.join("\n");
 }

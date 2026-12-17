@@ -27,6 +27,7 @@ interface Entry {
 
 interface CacheData {
   scope: string;
+  evaluationScope: string;
   evaluatedAt: number;
   entries: Record<string, Entry>;
   areas?: Record<string, ScoreAssessment>;
@@ -83,11 +84,13 @@ export async function refreshGitHub(options: RefreshOptions) {
   compilePolicy(evaluationPolicy);
   const now = resolveEvaluationTime(collector.now);
   const time = now.getTime();
-  const scope = digest({ version: buildmarksVersion, account: username.trim().toLowerCase(),
-    authenticated: !!collector.token?.trim(), policy, evaluationPolicy, projectPolicies,
+  const scope = digest({ collectionFormat: 1, account: username.trim().toLowerCase(),
+    authenticated: !!collector.token?.trim(), policy,
     maxTreeEntries: collector.maxTreeEntries, maxResponseBytes: collector.maxResponseBytes });
   const prior = forceRefresh ? undefined : readCache(cache, scope, time);
-  const next: CacheData = { scope, evaluatedAt: time, entries: {} };
+  // Project policies only consume completed checks and never affect shared assessment inputs.
+  const evaluationScope = digest({ version: buildmarksVersion, evaluationPolicy });
+  const next: CacheData = { scope, evaluationScope, evaluatedAt: time, entries: {} };
   const plans = new Map<string, DetailPlan & ReturnType<typeof keys>>();
   const stats = { requests: 0, fileHits: 0, releaseHits: 0, reusedCriteria: 0, totalCriteria: 0, reusedDimensions: 0 };
   const fetcher = collector.fetcher ?? globalThis.fetch?.bind(globalThis);
@@ -138,7 +141,7 @@ export async function refreshGitHub(options: RefreshOptions) {
       }
     }
     const values = observationValues(repo);
-    if (old && old.summary.repositoryKind === repo.repositoryKind) {
+    if (old && prior?.evaluationScope === evaluationScope && old.summary.repositoryKind === repo.repositoryKind) {
       const changed = new Set(repositoryObservationKeys.filter(key => old.values[key] !== values[key]));
       const last = new Date(prior!.evaluatedAt);
       const { recentActivityDays, establishedHistoryDays } = repositoryHistoryPolicy;

@@ -52,7 +52,7 @@ Browse [all 30 personas and Balanced Builder](docs/personas.md), or read [the ca
 
 ## Status
 
-This checkout targets Buildmarks 1.8.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
+This checkout targets Buildmarks 1.9.0. The repository currently includes fixture-based scoring, static SVG renderers, a fallback SVG path, a public-only GitHub collector, local CLI card generation, a composite GitHub Action, profile README examples, documentation for the scoring philosophy, and Bun tests.
 
 The intended license is 0BSD so the scoring rules, renderer, and self-host path can stay easy to reuse.
 
@@ -154,10 +154,10 @@ Release history is tracked in [CHANGELOG.md](CHANGELOG.md). The public Action ch
 Buildmarks is published to npm as `buildmarks`. Version 1.6 adds the `buildmarks` CLI for Node.js 22+. Try the bundled example without a token or GitHub requests, then initialize your own project.
 
 ```sh
-npx buildmarks@1.8.0 evaluate --demo
-npx buildmarks@1.8.0 init YOUR_USERNAME
-npx buildmarks@1.8.0 doctor
-npx buildmarks@1.8.0 refresh
+npx buildmarks@1.9.0 evaluate --demo
+npx buildmarks@1.9.0 init YOUR_USERNAME
+npx buildmarks@1.9.0 doctor
+npx buildmarks@1.9.0 refresh
 ```
 
 Open `out/buildmarks/demo/buildmarks-report.html` for the example. Live results go in `out/buildmarks`. Flags override `buildmarks.config.json` and built-in defaults. Keep tokens out of the config. See [CLI commands and settings](docs/cli.md) for policies, history and the manual workflow example.  The npm package and dry-run package contents contract are documented in [docs/npm-packaging.md](docs/npm-packaging.md). npm releases are published from `.github/workflows/release.yml` through npm Trusted Publisher OIDC when a `vX.Y.Z` tag matches `package.json`.
@@ -203,6 +203,8 @@ bun run evaluate example-snapshot.json --out out/replay
 bun run verify example-snapshot.json --report out/replay/buildmarks-report.json
 bun run compare-policies example-snapshot.json --after fixtures/example-policy.json --out out/replay
 ```
+
+Version 1.9 adds [compact JSON exports and incremental history](docs/cli.md#report-modes-and-history-reuse).
 
 Version 1.8 adds searchable reports, ranked improvements and [offline simulations](docs/cli.md#explore-projects-and-simulate-changes).
 
