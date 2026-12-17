@@ -264,5 +264,8 @@ export async function refreshGitHub(options: RefreshOptions) {
       for (const criterion of criteria) entry.outcomes[criterion.criterionId] = criterion.observed;
     }
   }
-  return { snapshot, report, stats, cache: JSON.stringify({ data: next, checksum: digest(next) }) };
+  return {
+    snapshot, report, stats, cache: JSON.stringify({ data: next, checksum: digest(next) }),
+    ...(collected.repositoryCollectionFailures ? { repositoryCollectionFailures: collected.repositoryCollectionFailures } : {})
+  };
 }

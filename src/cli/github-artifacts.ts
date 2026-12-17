@@ -93,7 +93,9 @@ export async function renderGitHubArtifacts(
         const result = await refreshGitHub({ ...lockedOptions, username: normalizedUsername, cache, forceRefresh });
         report = result.report;
         stats = result.stats;
-        assertSufficientEvidence(profileFromSnapshot(result.snapshot), report.profile);
+        const profile = profileFromSnapshot(result.snapshot);
+        if (result.repositoryCollectionFailures) profile.repositoryCollectionFailures = result.repositoryCollectionFailures;
+        assertSufficientEvidence(profile, report.profile);
         extra.push({ path: cachePath, content: result.cache },
           { path: snapshotPath, content: JSON.stringify(result.snapshot, null, 2) + "\n" });
       } else {

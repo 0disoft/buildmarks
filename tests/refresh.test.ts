@@ -520,3 +520,24 @@ test("action refresh retains unchanged cards and publishes current report record
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("incremental and forced refresh preserve safe repository failure details and existing output", async () => {
+  const root = await mkdtemp(join(tmpdir(), "buildmarks-failures-"));
+  try {
+    const { options } = github(2);
+    const card = join(root, "card.svg");
+    await writeFile(card, "previous card");
+    const fetcher = (url: string) => url.includes("/repo-0/git/trees/")
+      ? Promise.resolve(Response.json({ message: "raw response" }, { status: 404 }))
+      : options.fetcher(url);
+    for (const refreshMode of ["full", "incremental", "force-refresh"] as const) {
+      const result = await renderGitHubArtifacts("sample", card, root, { ...options, fetcher, refreshMode });
+      expect(result).toMatchObject({ ok: false, preservedExisting: true });
+      expect(result.error).toContain("github_request_failed/tree/status-404=1");
+      expect(result.error).not.toContain("raw response");
+      expect(await readFile(card, "utf8")).toBe("previous card");
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
