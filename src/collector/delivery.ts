@@ -48,7 +48,7 @@ function releases(value: unknown, now: number, limit: number) {
   const stable = published.filter(item => !item.preview);
   const recent = stable.filter(item => item.time <= now && item.time >= now - 365 * 86400000);
   const latest = stable[0];
-  return { tag: latest?.tag, result: { stable: stable.length, stablePublishedAt: recent.map(item => new Date(item.time).toISOString()), prereleases: published.length - stable.length,
+  return { pageCount: items.length, tag: latest?.tag, result: { stable: stable.length, stablePublishedAt: recent.map(item => new Date(item.time).toISOString()), prereleases: published.length - stable.length,
     latestStableAt: latest ? new Date(latest.time).toISOString() : null, hasNotes: latest?.notes ?? null,
     hasAssets: latest?.assets ?? null, sampleLimited: items.length >= limit,
     intervalsDays: recent.slice(1).map((item, i) => Math.round((recent[i]!.time - item.time) / 86400000)) } };
@@ -107,8 +107,8 @@ export function reusable(cache: DetailCache, key: Section, now: number, size: nu
       const sample = cache.ci.value.recentCompletedRuns + cache.ci.value.excludedRuns;
       if (sample >= Math.min(item.size, size)) return false;
     } else if (key === "releases" && cache.releases) {
-      const sample = cache.releases.value.result;
-      if (sample.sampleLimited || sample.stable + sample.prereleases >= Math.min(item.size, size)) return false;
+      const { pageCount, result } = cache.releases.value;
+      if (result.sampleLimited || pageCount === undefined || pageCount >= size) return false;
     } else return false;
   }
   const ttl = { ci: 600, releases: 21600, activity: 1800, pulls: 1800, changelog: Infinity };

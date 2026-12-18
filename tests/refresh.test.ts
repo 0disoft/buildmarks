@@ -567,3 +567,26 @@ test("report changes follow history links and evidence page transitions", async 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("a smaller release page excludes publications beyond the limit even when drafts were filtered", async () => {
+  const { options } = github(1);
+  const entries = Array.from({ length: 21 }, (_, i) => ({
+    draft: i < 2, prerelease: false, assets: [], tag_name: "v" + (21 - i), published_at: at(-i).toISOString()
+  }));
+  const fetcher = async (url: string) => {
+    const { pathname, searchParams } = new URL(url);
+    const size = Number(searchParams.get("per_page"));
+    if (pathname.endsWith("/releases") && size > 1) return Response.json(entries.slice(0, size));
+    return options.fetcher(url);
+  };
+  const settings = { ...options, fetcher, include: "releases", collectionLevel: "standard" as const };
+  const deep = await refreshGitHub({ ...settings, collectionLevel: "deep" });
+  expect(deep.report.delivery!.repositories[0]!.releases?.stable).toBe(19);
+  const fresh = await refreshGitHub(settings);
+  expect(fresh.report.delivery!.repositories[0]!.releases).toMatchObject({ stable: 18, sampleLimited: true });
+  const cached = { ...settings, cache: deep.cache };
+  const standard = await refreshGitHub(cached);
+  expect(standard.report.delivery!.repositories).toEqual(fresh.report.delivery!.repositories);
+  expect(planRefresh(cached).detailRequests).toBe(1);
+  expect(standard.report.delivery!.requests).toBe(1);
+});
