@@ -1,6 +1,6 @@
 {
   "name": "buildmarks",
-  "version": "1.19.0",
+  "version": "1.19.1",
   "description": "GitHub profile cards showing how public projects are maintained, documented, and shipped.",
   "license": "0BSD",
   "keywords": [
@@ -69,7 +69,7 @@
     "pack:dry-run": "npm pack --dry-run"
   },
   "devDependencies": {
-    "@types/bun": "^1.3.14",
+    "@types/bun": "^1.4.5",
     "typescript": "^6.0.3"
   }
 }

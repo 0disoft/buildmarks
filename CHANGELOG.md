@@ -6,6 +6,13 @@ Buildmarks follows practical v0 release notes rather than a strict semver promis
 
 ## Unreleased
 
+## v1.19.1 - 2026-12-18
+
+- Preserve collection diagnostics, enforce detail deadlines and keep workspace reports intact on collection failure.
+- Correct release cache limits, changelog request estimates and maintenance comparisons.
+- Detect HTML navigation changes, protect history outputs and validate offline policy arguments.
+- Reuse unchanged planning trials and share local card output handling.
+
 ## v1.19.0 - 2026-12-18
 
 - Collect public repositories across user accounts, organizations and explicit project lists with separate owner and workspace budgets.
