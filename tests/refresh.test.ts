@@ -590,3 +590,25 @@ test("a smaller release page excludes publications beyond the limit even when dr
   expect(planRefresh(cached).detailRequests).toBe(1);
   expect(standard.report.delivery!.requests).toBe(1);
 });
+
+test("refresh plan excludes changelog checks when cached releases have no stable tag", async () => {
+  const { options } = github(1);
+  const fetcher = async (url: string) => {
+    if (new URL(url).pathname.includes("/git/trees/")) {
+      return Response.json({ truncated: false, tree: [
+        { path: "CHANGELOG.md", type: "blob", size: 100 },
+        { path: "src/index.ts", type: "blob", size: 100 }
+      ] });
+    }
+    return options.fetcher(url);
+  };
+  const settings = { ...options, fetcher, collectionLevel: "standard" as const, include: "changelog" };
+  const first = await refreshGitHub(settings);
+  const cached = { ...settings, cache: first.cache };
+  const warm = await refreshGitHub(cached);
+  expect(warm.report.delivery!.requests).toBe(0);
+  expect(warm.report.delivery!.repositories[0]!.measurements!.changelog.state).toBe("not-applicable");
+  expect(planRefresh(cached)).toMatchObject({ detailRequests: 0, maxUncachedRequests: 0, reusedSections: 1 });
+  expect(planRefresh({ ...cached, maxDetailRequests: 0 }).skippedSections).toBe(0);
+  expect(planRefresh({ ...cached, now: at(7) }).detailRequests).toBe(2);
+});

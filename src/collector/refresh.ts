@@ -113,7 +113,11 @@ export function planRefresh(options: RefreshOptions) {
     let attempts = 0;
     for (let i = 0; i < count; i++) {
       const entry = entries[i];
-      if (key === "changelog" && entry && !entry.summary.files.hasChangelog) continue;
+      if (key === "changelog" && entry) {
+        if (!entry.summary.files.hasChangelog) continue;
+        const details = entry.details;
+        if (details && !details.releases?.value.tag && reusable(details, "releases", now, size)) continue;
+      }
       if (entry?.details && reusable(entry.details, key, now, size)) {
         hits++;
         coverage[i]!++;
